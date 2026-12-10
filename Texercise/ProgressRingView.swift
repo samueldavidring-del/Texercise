@@ -66,7 +66,7 @@ struct MultiRingView: View {
                     ProgressRingView(
                         progress: ring.progress,
                         color: ring.color,
-                        lineWidth: 12
+                        lineWidth: Self.ringLineWidth
                     )
                     .frame(width: sizes[index], height: sizes[index])
                 }
@@ -99,6 +99,19 @@ struct MultiRingView: View {
     }
     
     private func calculateRingSizes(count: Int) -> [CGFloat] {
+        Self.ringSizes(count: count)
+    }
+
+    static let ringLineWidth: CGFloat = 12
+
+    /// Usable diameter inside the innermost ring, for content drawn in the
+    /// middle of the rings.
+    static func innerDiameter(enabledCount: Int) -> CGFloat {
+        let smallest = ringSizes(count: enabledCount).last ?? 200
+        return max(40, smallest - ringLineWidth * 2 - 6)
+    }
+
+    static func ringSizes(count: Int) -> [CGFloat] {
         switch count {
         case 1: return [200]
         case 2: return [200, 140]

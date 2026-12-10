@@ -115,6 +115,62 @@ struct TodayView: View {
         .multilineTextAlignment(.center)
     }
 
+    /// One-line status shown under the rings (the rings' centre only has
+    /// room for the number).
+    private var screenTimeStatusLine: String {
+        let status: String
+        if isDailyLimitReached {
+            status = "Daily limit reached"
+        } else if screenTimeMinutesLeft == 0 {
+            status = "Apps locked · earn more"
+        } else if isLimitedByDailyLimit {
+            status = "Screen time left · daily limit"
+        } else if pointsBorrowed > 0 {
+            status = "Screen time left · \(pointsBorrowed) borrowed"
+        } else {
+            status = "Screen time left"
+        }
+        return "\(status) · \(todayPoints) net points"
+    }
+
+    private var screenTimeColor: Color {
+        if isDailyLimitReached || screenTimeMinutesLeft == 0 { return .red }
+        return pointsBorrowed > 0 ? .orange : .green
+    }
+
+    private var enabledGoalCount: Int {
+        let g = goalSettings.goals
+        return [g.stepsGoalEnabled, g.pointsGoalEnabled, g.workoutGoalEnabled, g.exerciseGoalEnabled]
+            .filter { $0 }.count
+    }
+
+    /// Number-only version for the middle of the rings, sized to the
+    /// innermost ring so it always fits (down to the 80pt ring with four
+    /// goals on a small phone).
+    private var screenTimeLeftCompact: some View {
+        let diameter = MultiRingView.innerDiameter(enabledCount: enabledGoalCount)
+        return VStack(spacing: 0) {
+            if isDailyLimitReached {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: diameter * 0.32, weight: .bold))
+                    .foregroundColor(.red)
+            } else {
+                Text("\(screenTimeMinutesLeft)")
+                    .font(.system(size: diameter * 0.4, weight: .bold, design: .rounded))
+                    .foregroundColor(screenTimeColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.3)
+            }
+            Text(isDailyLimitReached ? "locked" : "min left")
+                .font(.system(size: max(9, diameter * 0.13)))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        // A square inscribed in the circle is ~70% of its diameter.
+        .frame(width: diameter * 0.7, height: diameter * 0.7)
+    }
+
     private var todaysWorkouts: [WorkoutSummary] {
         healthStore.workouts(on: Date())
     }
@@ -223,12 +279,18 @@ struct TodayView: View {
                                 exerciseEnabled: goalSettings.goals.exerciseGoalEnabled
                             )
                             
-                            // Screen time left (with net points) in center of rings
-                            screenTimeLeftSummary(numberSize: 40)
-                                .padding(.horizontal, 40)
+                            // Minutes left in the center of the rings
+                            screenTimeLeftCompact
                         }
-                        .padding(.vertical)
+                        .padding(.top)
                         .padding(.horizontal)
+
+                        Text(screenTimeStatusLine)
+                            .font(.caption)
+                            .foregroundColor(screenTimeColor == .green ? .secondary : screenTimeColor)
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal)
+                            .padding(.bottom, 8)
                         
                         // Legend (only show enabled goals)
                         HStack(spacing: 20) {

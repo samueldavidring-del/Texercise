@@ -92,34 +92,19 @@ struct ScreenTimePickerView: View {
                     // Show selected apps/categories list if any
                     if familyControlsManager.isAuthorized && categoryStore.hasSelection {
                         Section("Currently Tracking") {
-                            if !categoryStore.activitySelection.categories.isEmpty {
-                                ForEach(Array(categoryStore.activitySelection.categories), id: \.self) { category in
-                                    HStack {
-                                        Image(systemName: "folder.fill")
-                                            .foregroundColor(.blue)
-                                        Text(category.localizedDisplayName ?? "Unknown Category")
-                                    }
-                                }
-                            }
-                            
-                            if !categoryStore.activitySelection.applications.isEmpty {
-                                ForEach(Array(categoryStore.activitySelection.applications), id: \.self) { app in
-                                    HStack {
-                                        Image(systemName: "app.fill")
-                                            .foregroundColor(.purple)
-                                        Text(app.localizedDisplayName ?? "Unknown App")
-                                    }
-                                }
+                            // Names and icons come from FamilyControls' Label(token).
+                            // The app only ever sees opaque tokens, so reading
+                            // localizedDisplayName here returns nil ("Unknown App").
+                            ForEach(Array(categoryStore.activitySelection.categoryTokens), id: \.self) { token in
+                                Label(token)
                             }
 
-                            if !categoryStore.activitySelection.webDomains.isEmpty {
-                                ForEach(Array(categoryStore.activitySelection.webDomains), id: \.self) { site in
-                                    HStack {
-                                        Image(systemName: "safari.fill")
-                                            .foregroundColor(.teal)
-                                        Text(site.domain ?? "Website")
-                                    }
-                                }
+                            ForEach(Array(categoryStore.activitySelection.applicationTokens), id: \.self) { token in
+                                Label(token)
+                            }
+
+                            ForEach(Array(categoryStore.activitySelection.webDomainTokens), id: \.self) { token in
+                                Label(token)
                             }
                         }
                         

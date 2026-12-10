@@ -219,6 +219,7 @@ final class ScreenTimeMonitor {
             sessionDefaults.set(todayString, forKey: sessionDateKey)
             sessionDefaults.set(hash, forKey: sessionHashKey)
 
+            appendDebugLog("MAIN_MONITOR started apps=\(selection.applicationTokens.count) cats=\(selection.categoryTokens.count) sites=\(selection.webDomainTokens.count) events=\(events.count)")
             let limitDescription = maxDailyMinutes > 0 ? "\(maxDailyMinutes) min" : "none"
             print("✅ DeviceActivity monitoring started — \(events.count) events, every \(minutesPerPenalty) min, daily limit: \(limitDescription)")
         } catch {
