@@ -136,9 +136,9 @@ final class ScreenTimeCategoryStore: ObservableObject {
     }
 
     /// Use this instead of setting `activitySelection` directly from the UI.
-    /// Adding apps always applies at once. A change that removes anything
-    /// applies at once only if tracked apps haven't been used yet today;
-    /// otherwise the whole change waits until tomorrow.
+    /// Additions always apply at once. Removals apply at once only if tracked
+    /// apps haven't been used yet today; otherwise they wait until tomorrow
+    /// while anything added in the same edit still starts now.
     func requestSelection(_ newSelection: FamilyActivitySelection) {
         let current = activitySelection
         let onlyAdds = newSelection.applicationTokens.isSuperset(of: current.applicationTokens)
@@ -151,12 +151,24 @@ final class ScreenTimeCategoryStore: ObservableObject {
             return
         }
 
+        // Some removals have to wait. Keep everything tracked today and add
+        // whatever is new straight away. (The picker shows the pending list,
+        // so before this an addition made while a removal was waiting —
+        // e.g. adding Discord — was held back with it.)
+        var today = current
+        today.applicationTokens.formUnion(newSelection.applicationTokens)
+        today.categoryTokens.formUnion(newSelection.categoryTokens)
+        today.webDomainTokens.formUnion(newSelection.webDomainTokens)
+        if today != current {
+            activitySelection = today
+        }
+
         pendingSelection = newSelection
         if let encoded = try? JSONEncoder().encode(newSelection) {
             UserDefaults.standard.set(encoded, forKey: Keys.pendingSelection)
         }
         UserDefaults.standard.set(SharedDate.todayString(), forKey: Keys.pendingDate)
-        print("⏳ Selection change removes apps after use today — applying tomorrow")
+        print("⏳ Selection change removes apps after use today — removals apply tomorrow, additions now")
     }
 
     /// Use this instead of setting `isTrackingEnabled` directly from the UI.

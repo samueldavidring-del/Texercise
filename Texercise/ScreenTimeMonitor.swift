@@ -236,6 +236,7 @@ final class ScreenTimeMonitor {
             let limitDescription = maxDailyMinutes > 0 ? "\(maxDailyMinutes) min" : "none"
             print("✅ DeviceActivity monitoring started — \(events.count) events, every \(minutesPerPenalty) min, daily limit: \(limitDescription)")
         } catch {
+            appendDebugLog("MAIN_MONITOR start FAILED: \(error.localizedDescription)")
             print("❌ Failed to start monitoring: \(error)")
         }
     }
