@@ -6,7 +6,7 @@ struct PoseCameraRepCounterView: UIViewControllerRepresentable {
     let exerciseType: String
     @Binding var isRunning: Bool
     @Binding var reps: Int
-    @Binding var currentPose: VNHumanBodyPoseObservation?
+    @Binding var currentPose: PoseFrame?
     var onPlankFeedbackUpdate: ((PlankFormFeedback) -> Void)? = nil
 
     func makeUIViewController(context: Context) -> PoseCameraRepCounterController {
@@ -14,8 +14,9 @@ struct PoseCameraRepCounterView: UIViewControllerRepresentable {
         vc.onRepCount = { count in
             DispatchQueue.main.async { self.reps = count }
         }
-        vc.onPoseUpdate = { observation in
-            DispatchQueue.main.async { self.currentPose = observation }
+        // The controller already calls this on the main thread.
+        vc.onPoseUpdate = { frame in
+            self.currentPose = frame
         }
         vc.onPlankFeedback = { feedback in
             DispatchQueue.main.async { self.onPlankFeedbackUpdate?(feedback) }
@@ -36,7 +37,9 @@ struct PoseCameraRepCounterView: UIViewControllerRepresentable {
 final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoDataOutputSampleBufferDelegate {
 
     var onRepCount: ((Int) -> Void)?
-    var onPoseUpdate: ((VNHumanBodyPoseObservation?) -> Void)?
+    /// Called on the main thread with joints already converted into this
+    /// view's on-screen coordinates, ready for PoseOverlayView to draw.
+    var onPoseUpdate: ((PoseFrame?) -> Void)?
     var onPlankFeedback: ((PlankFormFeedback) -> Void)?
     var exerciseType: String = "Pushups"
     var shouldProcess: Bool = false
@@ -48,6 +51,14 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
     let repCounter = PoseRepCounter()
     private let request = VNDetectHumanBodyPoseRequest()
     var cachedIsLandscape: Bool = false
+
+    /// Rotation applied to the frames Vision analyses. Fixed so Vision
+    /// always gets a portrait buffer; the overlay maths reads it from here.
+    private let outputRotationAngle: CGFloat = 90
+
+    /// Last overlay geometry written to the debug log (main thread only),
+    /// so it's logged once per change instead of every frame.
+    private var lastOverlayGeometryLog: String?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -107,7 +118,7 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
 
         // Fix output at 90° always — Vision receives portrait pixel buffer consistently
         if let conn = output.connection(with: .video) {
-            conn.videoRotationAngle = 90
+            conn.videoRotationAngle = outputRotationAngle
         }
 
         let preview = AVCaptureVideoPreviewLayer(session: session)
@@ -128,9 +139,23 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
         guard shouldProcess else { return }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
 
-        guard let obs = detectPose(in: pixelBuffer) else { return }
+        guard let detection = detectPose(in: pixelBuffer) else { return }
+        let (obs, visionOrientation) = detection
 
-        onPoseUpdate?(obs)
+        // Work out the joints in buffer space here on the camera queue, then
+        // finish the conversion to screen space on the main thread, where
+        // the preview layer's size and rotation can be read safely.
+        let bufferJoints = Self.bufferJoints(from: obs, visionOrientation: visionOrientation)
+        let bufferSize = CGSize(width: CVPixelBufferGetWidth(pixelBuffer),
+                                height: CVPixelBufferGetHeight(pixelBuffer))
+        let outputMirrored = connection.isVideoMirrored
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let frame = self.displayFrame(bufferJoints: bufferJoints,
+                                          bufferSize: bufferSize,
+                                          outputMirrored: outputMirrored)
+            self.onPoseUpdate?(frame)
+        }
         let count = repCounter.process(observation: obs, exerciseType: exerciseType)
         let isPlank = exerciseType.lowercased() == "plank"
         if isPlank || count != repCounter.lastPublished {
@@ -160,9 +185,14 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
     /// which is what the debug log showed (repeated "no chain" lines). So for
     /// sit-ups, if the current orientation can't find a shoulder-hip-knee
     /// chain, try the frame rotated 180° and keep whichever works.
-    private func detectPose(in pixelBuffer: CVPixelBuffer) -> VNHumanBodyPoseObservation? {
+    ///
+    /// Returns the orientation Vision was given too: Vision's coordinates
+    /// are relative to that orientation, so the overlay needs it to draw
+    /// the skeleton the right way up.
+    private func detectPose(in pixelBuffer: CVPixelBuffer) -> (VNHumanBodyPoseObservation, CGImagePropertyOrientation)? {
         guard isSitups else {
-            return performPose(pixelBuffer, orientation: .up)
+            guard let obs = performPose(pixelBuffer, orientation: .up) else { return nil }
+            return (obs, .up)
         }
 
         let primary = situpOrientation
@@ -170,7 +200,7 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
 
         let first = performPose(pixelBuffer, orientation: primary)
         if let first, SitupDetector.measure(observation: first) != nil {
-            return first
+            return (first, primary)
         }
 
         let second = performPose(pixelBuffer, orientation: alternate)
@@ -180,12 +210,14 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
                 lastOrientationLog = Date()
                 repCounter.logSitup("SITUP switched Vision orientation to \(alternate == .up ? "up" : "down (180°)")")
             }
-            return second
+            return (second, alternate)
         }
 
         // Neither found a chain — return whatever was seen so the overlay
         // and the "no chain" logging still work.
-        return first ?? second
+        if let first { return (first, primary) }
+        if let second { return (second, alternate) }
+        return nil
     }
 
     private func performPose(_ pixelBuffer: CVPixelBuffer,
@@ -197,5 +229,98 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
         } catch {
             return nil
         }
+    }
+
+    // MARK: - Overlay geometry
+
+    /// Vision's points are normalised (0–1) with the origin at the BOTTOM-left
+    /// of the image *as oriented for Vision*. Convert them to the buffer as
+    /// delivered by the camera, with the origin at the TOP-left.
+    private static func bufferJoints(from observation: VNHumanBodyPoseObservation,
+                                     visionOrientation: CGImagePropertyOrientation)
+        -> [VNHumanBodyPoseObservation.JointName: PoseFrame.Joint] {
+        guard let points = try? observation.recognizedPoints(.all) else { return [:] }
+        var result: [VNHumanBodyPoseObservation.JointName: PoseFrame.Joint] = [:]
+        for (name, point) in points {
+            let x = CGFloat(point.x)
+            let y = CGFloat(point.y)
+            let bufferPoint: CGPoint
+            switch visionOrientation {
+            case .down:
+                // Vision saw the frame turned 180°, so undo that turn.
+                bufferPoint = CGPoint(x: 1 - x, y: y)
+            default:
+                bufferPoint = CGPoint(x: x, y: 1 - y)
+            }
+            result[name] = PoseFrame.Joint(point: bufferPoint, confidence: point.confidence)
+        }
+        return result
+    }
+
+    /// Maps buffer-space joints onto the preview exactly as the video is shown:
+    /// 1. undo any mirroring on the analysed buffer,
+    /// 2. rotate by the difference between the preview's rotation and the
+    ///    buffer's (0° in portrait, 90° in landscape),
+    /// 3. mirror if the preview is mirrored (front camera),
+    /// 4. apply the preview's aspect-fill scale and crop.
+    /// Because it reads the preview's own rotation and mirroring, the skeleton
+    /// follows the video whichever way the phone is turned.
+    private func displayFrame(bufferJoints: [VNHumanBodyPoseObservation.JointName: PoseFrame.Joint],
+                              bufferSize: CGSize,
+                              outputMirrored: Bool) -> PoseFrame? {
+        guard let preview = previewLayer, let previewConnection = preview.connection else { return nil }
+        let layerSize = preview.bounds.size
+        guard layerSize.width > 0, layerSize.height > 0,
+              bufferSize.width > 0, bufferSize.height > 0 else { return nil }
+
+        var delta = Int((previewConnection.videoRotationAngle - outputRotationAngle).rounded()) % 360
+        if delta < 0 { delta += 360 }
+        let previewMirrored = previewConnection.isVideoMirrored
+
+        let imageSize = (delta == 90 || delta == 270)
+            ? CGSize(width: bufferSize.height, height: bufferSize.width)
+            : bufferSize
+        let scale = max(layerSize.width / imageSize.width, layerSize.height / imageSize.height)
+        let drawnWidth = imageSize.width * scale
+        let drawnHeight = imageSize.height * scale
+        let offsetX = (layerSize.width - drawnWidth) / 2
+        let offsetY = (layerSize.height - drawnHeight) / 2
+
+        logOverlayGeometryIfChanged(delta: delta, outputMirrored: outputMirrored,
+                                    previewMirrored: previewMirrored,
+                                    bufferSize: bufferSize, layerSize: layerSize)
+
+        var joints: [VNHumanBodyPoseObservation.JointName: PoseFrame.Joint] = [:]
+        for (name, joint) in bufferJoints {
+            var p = joint.point
+            if outputMirrored { p.x = 1 - p.x }
+            p = Self.rotateClockwise(p, degrees: delta)
+            if previewMirrored { p.x = 1 - p.x }
+            let screenPoint = CGPoint(x: offsetX + p.x * drawnWidth,
+                                      y: offsetY + p.y * drawnHeight)
+            joints[name] = PoseFrame.Joint(point: screenPoint, confidence: joint.confidence)
+        }
+        return PoseFrame(joints: joints)
+    }
+
+    /// Rotates a normalised top-left-origin point the way the capture
+    /// connection rotates the picture (clockwise).
+    private static func rotateClockwise(_ p: CGPoint, degrees: Int) -> CGPoint {
+        switch degrees {
+        case 90:  return CGPoint(x: 1 - p.y, y: p.x)
+        case 180: return CGPoint(x: 1 - p.x, y: 1 - p.y)
+        case 270: return CGPoint(x: p.y, y: 1 - p.x)
+        default:  return p
+        }
+    }
+
+    private func logOverlayGeometryIfChanged(delta: Int, outputMirrored: Bool, previewMirrored: Bool,
+                                             bufferSize: CGSize, layerSize: CGSize) {
+        let line = "OVERLAY geometry: buffer \(Int(bufferSize.width))x\(Int(bufferSize.height)) "
+            + "mirrored=\(outputMirrored), preview \(Int(layerSize.width))x\(Int(layerSize.height)) "
+            + "mirrored=\(previewMirrored), extra rotation \(delta)°"
+        guard line != lastOverlayGeometryLog else { return }
+        lastOverlayGeometryLog = line
+        repCounter.logSitup(line)
     }
 }

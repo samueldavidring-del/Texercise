@@ -8,7 +8,7 @@ struct LiveRepCaptureView: View {
     
     @Environment(\.dismiss) private var dismiss
     @State private var capturedReps: Int = 0
-    @State private var currentPose: VNHumanBodyPoseObservation?
+    @State private var currentPose: PoseFrame?
     @State private var showingEditScreen = false
     @State private var showingGuide = true
     @State private var isLandscape = false
@@ -45,7 +45,7 @@ struct LiveRepCaptureView: View {
                 )
                 .edgesIgnoringSafeArea(.all)
                 
-                PoseOverlayView(observation: currentPose, viewSize: geometry.size)
+                PoseOverlayView(frame: currentPose)
                     .edgesIgnoringSafeArea(.all)
                 
                 // Landscape prompt for horizontal exercises

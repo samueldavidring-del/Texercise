@@ -1,87 +1,82 @@
 import SwiftUI
 import Vision
 
+/// One frame of detected joints, already converted into the camera
+/// preview's on-screen coordinates (points, origin top-left) by
+/// PoseCameraRepCounterController, so the overlay just draws them.
+struct PoseFrame {
+    struct Joint {
+        let point: CGPoint
+        let confidence: Float
+    }
+
+    let joints: [VNHumanBodyPoseObservation.JointName: Joint]
+}
+
 struct PoseOverlayView: View {
-    let observation: VNHumanBodyPoseObservation?
-    let viewSize: CGSize
-    
+    let frame: PoseFrame?
+
+    private static let minimumConfidence: Float = 0.2
+
+    // Skeleton connections
+    private static let connections: [(VNHumanBodyPoseObservation.JointName, VNHumanBodyPoseObservation.JointName)] = [
+        // Head to shoulders
+        (.nose, .neck),
+        (.neck, .leftShoulder),
+        (.neck, .rightShoulder),
+
+        // Left arm
+        (.leftShoulder, .leftElbow),
+        (.leftElbow, .leftWrist),
+
+        // Right arm
+        (.rightShoulder, .rightElbow),
+        (.rightElbow, .rightWrist),
+
+        // Torso
+        (.leftShoulder, .leftHip),
+        (.rightShoulder, .rightHip),
+        (.leftHip, .rightHip),
+
+        // Left leg
+        (.leftHip, .leftKnee),
+        (.leftKnee, .leftAnkle),
+
+        // Right leg
+        (.rightHip, .rightKnee),
+        (.rightKnee, .rightAnkle)
+    ]
+
     var body: some View {
-        Canvas { context, size in
-            guard let obs = observation else { return }
-            guard let points = try? obs.recognizedPoints(.all) else { return }
-            
-            // Define skeleton connections
-            let connections: [(VNHumanBodyPoseObservation.JointName, VNHumanBodyPoseObservation.JointName)] = [
-                // Head to shoulders
-                (.nose, .neck),
-                (.neck, .leftShoulder),
-                (.neck, .rightShoulder),
-                
-                // Left arm
-                (.leftShoulder, .leftElbow),
-                (.leftElbow, .leftWrist),
-                
-                // Right arm
-                (.rightShoulder, .rightElbow),
-                (.rightElbow, .rightWrist),
-                
-                // Torso
-                (.leftShoulder, .leftHip),
-                (.rightShoulder, .rightHip),
-                (.leftHip, .rightHip),
-                
-                // Left leg
-                (.leftHip, .leftKnee),
-                (.leftKnee, .leftAnkle),
-                
-                // Right leg
-                (.rightHip, .rightKnee),
-                (.rightKnee, .rightAnkle)
-            ]
-            
+        Canvas { context, _ in
+            guard let joints = frame?.joints else { return }
+
             // Draw connections
-            for (start, end) in connections {
-                guard let startPoint = points[start],
-                      let endPoint = points[end],
-                      startPoint.confidence > 0.2,
-                      endPoint.confidence > 0.2 else {
+            for (start, end) in Self.connections {
+                guard let startJoint = joints[start],
+                      let endJoint = joints[end],
+                      startJoint.confidence > Self.minimumConfidence,
+                      endJoint.confidence > Self.minimumConfidence else {
                     continue
                 }
-                
-                let startPos = CGPoint(
-                    x: CGFloat(startPoint.x) * size.width,
-                    y: (1 - CGFloat(startPoint.y)) * size.height
-                )
-                let endPos = CGPoint(
-                    x: CGFloat(endPoint.x) * size.width,
-                    y: (1 - CGFloat(endPoint.y)) * size.height
-                )
-                
+
                 var path = Path()
-                path.move(to: startPos)
-                path.addLine(to: endPos)
-                
-                context.stroke(
-                    path,
-                    with: .color(.green),
-                    lineWidth: 3
-                )
+                path.move(to: startJoint.point)
+                path.addLine(to: endJoint.point)
+
+                context.stroke(path, with: .color(.green), lineWidth: 3)
             }
-            
+
             // Draw joints
-            for (_, point) in points {
-                guard point.confidence > 0.2 else { continue }
-                
-                let pos = CGPoint(
-                    x: CGFloat(point.x) * size.width,
-                    y: (1 - CGFloat(point.y)) * size.height
-                )
-                
+            for (_, joint) in joints {
+                guard joint.confidence > Self.minimumConfidence else { continue }
+                let pos = joint.point
                 context.fill(
                     Circle().path(in: CGRect(x: pos.x - 5, y: pos.y - 5, width: 10, height: 10)),
                     with: .color(.white)
                 )
             }
         }
+        .allowsHitTesting(false)
     }
 }
