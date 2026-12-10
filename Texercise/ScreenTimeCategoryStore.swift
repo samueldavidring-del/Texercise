@@ -10,8 +10,21 @@ final class ScreenTimeCategoryStore: ObservableObject {
         didSet {
             guard activitySelection != oldValue else { return }
             save()
-            // Selection changed — force full restart so new apps are tracked
-            forceRestartMonitoring()
+            // Restarting DeviceActivity makes it count usage from zero again,
+            // and today's already-logged minute events then look like
+            // repeats and are ignored — so a mid-day restart handed out free
+            // minutes until usage caught up with today's total. Once usage
+            // is logged today, keep today's tracking running unchanged:
+            // locking uses the new selection straight away, and counting
+            // picks it up tomorrow (ensureMonitoring sees the new selection
+            // and restarts on the first launch of the day).
+            if isTrackingEnabled && usageLoggedToday {
+                StoredActivitySelection.save(activitySelection, to: UserDefaults(suiteName: appGroup))
+                UserDefaults.standard.set(SharedDate.todayString(), forKey: Keys.countingChangeDate)
+                appendDebugLog("MAIN_MONITOR selection changed after use today — locking updated now, counting from tomorrow (no restart)")
+            } else {
+                forceRestartMonitoring()
+            }
         }
     }
 
@@ -44,6 +57,8 @@ final class ScreenTimeCategoryStore: ObservableObject {
         static let trackingOffPending    = "screenTimeTrackingOffPending"
         /// Day the pending changes were requested (yyyy-MM-dd).
         static let pendingDate           = "screenTimePendingDate"
+        /// Day a selection change was saved without restarting counting.
+        static let countingChangeDate    = "screenTimeCountingChangeDate"
     }
 
     private let appGroup = "group.com.samring.texercise"
@@ -193,6 +208,26 @@ final class ScreenTimeCategoryStore: ObservableObject {
             isTrackingEnabled = false
             print("🌅 Applied yesterday's request to turn tracking off")
         }
+    }
+
+    /// True when apps were added today after use, so their minutes start
+    /// counting tomorrow (they're already locked along with the rest).
+    var addedAppsCountFromTomorrow: Bool {
+        UserDefaults.standard.string(forKey: Keys.countingChangeDate) == SharedDate.todayString()
+    }
+
+    private func appendDebugLog(_ message: String) {
+        let defaults = UserDefaults(suiteName: appGroup)
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "HH:mm:ss"
+        var log = defaults?.string(forKey: SharedKeys.debugLog) ?? ""
+        log += "[\(formatter.string(from: Date()))] \(message)\n"
+        if log.count > 20_000 {
+            let trimmed = String(log.suffix(15_000))
+            log = String(trimmed.drop(while: { $0 != "\n" }).dropFirst())
+        }
+        defaults?.set(log, forKey: SharedKeys.debugLog)
     }
 
     private func clearPendingSelection() {

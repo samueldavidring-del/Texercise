@@ -82,7 +82,10 @@ struct ScreenTimePickerView: View {
                         Text("Apps & Categories")
                     } footer: {
                         if categoryStore.pendingSelection != nil {
-                            Text("You've already used tracked apps today, so this change starts tomorrow. Until then, the apps below are still tracked and can still lock. Adding apps always applies straight away.")
+                            Text("You've already used tracked apps today, so this change starts tomorrow. Until then, the apps below are still tracked and can still lock.")
+                                .foregroundColor(.orange)
+                        } else if categoryStore.addedAppsCountFromTomorrow {
+                            Text("Apps and sites you added today lock along with the rest right away. Their minutes start counting tomorrow, since today's tracking is already running.")
                                 .foregroundColor(.orange)
                         } else {
                             Text("Select which apps, categories and websites count against your screen time points. Websites are tracked in Safari.")
