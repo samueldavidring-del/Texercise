@@ -210,16 +210,29 @@ final class ScreenTimeMonitor {
                                          todayString: String,
                                          hash: Int) {
 
+        // Minutes already logged today. The restarted count begins at zero,
+        // so this session's events are named after it (see MonitorSession).
+        let step = max(1, minutesPerPenalty)
+        let startOfToday = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        let todaysLog = ((defaults?.array(forKey: SharedKeys.screenTimeEventLog) as? [String]) ?? []).filter { entry in
+            guard let tsStr = entry.split(separator: "|").last, let ts = Double(tsStr) else { return false }
+            return ts >= startOfToday
+        }
+        let base = todaysLog.count * step
+
         let events = buildEvents(selection: selection,
                                  minutesPerPenalty: minutesPerPenalty,
-                                 maxDailyMinutes: maxDailyMinutes)
+                                 maxDailyMinutes: maxDailyMinutes,
+                                 base: base)
         do {
             center.stopMonitoring([.daily])
             try center.startMonitoring(.daily, during: schedule, events: events)
+            defaults?.set(base, forKey: MonitorSession.baseKey)
+            defaults?.set(Date().timeIntervalSince1970, forKey: MonitorSession.startKey)
             sessionDefaults.set(todayString, forKey: sessionDateKey)
             sessionDefaults.set(hash, forKey: sessionHashKey)
 
-            appendDebugLog("MAIN_MONITOR started apps=\(selection.applicationTokens.count) cats=\(selection.categoryTokens.count) sites=\(selection.webDomainTokens.count) events=\(events.count)")
+            appendDebugLog("MAIN_MONITOR started apps=\(selection.applicationTokens.count) cats=\(selection.categoryTokens.count) sites=\(selection.webDomainTokens.count) events=\(events.count) base=\(base)min")
             let limitDescription = maxDailyMinutes > 0 ? "\(maxDailyMinutes) min" : "none"
             print("✅ DeviceActivity monitoring started — \(events.count) events, every \(minutesPerPenalty) min, daily limit: \(limitDescription)")
         } catch {
@@ -229,7 +242,8 @@ final class ScreenTimeMonitor {
 
     private func buildEvents(selection: FamilyActivitySelection,
                              minutesPerPenalty: Int,
-                             maxDailyMinutes: Int) -> [DeviceActivityEvent.Name: DeviceActivityEvent] {
+                             maxDailyMinutes: Int,
+                             base: Int) -> [DeviceActivityEvent.Name: DeviceActivityEvent] {
 
         var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
         let step = max(1, minutesPerPenalty)
@@ -244,7 +258,7 @@ final class ScreenTimeMonitor {
 
         for i in 1...eventCount {
             let minuteMark = i * step
-            let name = DeviceActivityEvent.Name("\(SharedEventNames.screenUsagePrefix)\(minuteMark)")
+            let name = DeviceActivityEvent.Name(MonitorSession.eventName(base: base, minuteMark: minuteMark))
             events[name] = DeviceActivityEvent(
                 applications: selection.applicationTokens,
                 categories: selection.categoryTokens,
@@ -257,7 +271,11 @@ final class ScreenTimeMonitor {
         // on purpose: the counting path depends on sequential ordering and is
         // vulnerable to re-fire bursts, whereas this one only has to fire once
         // to be correct.
-        if maxDailyMinutes > 0 {
+        // Only for a session that starts from zero: its threshold counts from
+        // the restart, so after a mid-day restart it would fire late. The
+        // extension also checks the limit against today's logged minutes,
+        // which covers every session.
+        if maxDailyMinutes > 0 && base == 0 {
             let name = DeviceActivityEvent.Name(SharedEventNames.dailyLimitReached)
             events[name] = DeviceActivityEvent(
                 applications: selection.applicationTokens,

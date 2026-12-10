@@ -50,8 +50,8 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
                   let ts = Double(tsStr) else { return false }
             return ts >= startOfToday
         }
-        // Each screenUsage_N event marks N cumulative minutes since midnight,
-        // so it can only legitimately fire once per day. Any repeat is a
+        // Each event name marks N minutes since its session started counting
+        // (see MonitorSession), so it can only legitimately fire once per day. Any repeat is a
         // re-fire caused by startMonitoring resetting DeviceActivity's
         // counters (e.g. after Screen Time access was reset). Counting those
         // is what double-logged minutes, so drop them here — no log entry,
@@ -65,6 +65,20 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
                 applyBlocking()
             }
             return
+        }
+
+        // A minute mark can't genuinely be reached sooner than that many
+        // minutes after counting started. If it is, the system is replaying
+        // usage from before the restart — don't count it.
+        if let mark = MonitorSession.minuteMark(of: event.rawValue) {
+            let elapsedMinutes = now.timeIntervalSince(MonitorSession.countingStart(in: defaults, now: now)) / 60
+            if Double(mark) > elapsedMinutes + 1.5 {
+                appendDebugLog("EXT_EVENT early ignored event=\(event.rawValue) mark=\(mark) elapsed=\(Int(elapsedMinutes))min")
+                if defaults?.bool(forKey: SharedKeys.isBlocking) ?? false {
+                    applyBlocking()
+                }
+                return
+            }
         }
 
         let countBeforeAppend = eventLog.count
@@ -105,6 +119,16 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             print("⛔️ Daily limit already reached — keeping apps locked")
             NotificationScheduler.cancelScreenTimeWarning()
             applyBlocking()
+            return
+        }
+
+        // Daily limit by today's logged minutes. The dailyLimitReached event
+        // only exists for sessions that started from zero, so this is what
+        // enforces the limit after a mid-day restart.
+        let dailyLimit = HardBlock.limit(in: defaults)
+        let minutesPerEvent = max(1, defaults?.integer(forKey: SharedKeys.minutesPerPenalty) ?? 1)
+        if dailyLimit > 0 && eventLog.count * minutesPerEvent >= dailyLimit {
+            handleDailyLimitReached()
             return
         }
 

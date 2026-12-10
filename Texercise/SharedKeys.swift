@@ -238,6 +238,49 @@ enum DailyRecord {
     }
 }
 
+/// Names and timing for the per-minute screenUsage events.
+///
+/// Every startMonitoring makes DeviceActivity count usage from zero again
+/// (seen in the debug log: screenUsage_1 fired again 30 minutes after a
+/// mid-day restart). With fixed names, today's already-logged events then
+/// looked like repeats and were ignored, so a mid-day restart — e.g. adding
+/// an app — handed out free minutes until usage caught up.
+///
+/// So each restart names its events after the minutes already logged today
+/// (its "base"): the first session of a day keeps "screenUsage_N"; a session
+/// started with 58 minutes logged uses "screenUsage_b58_mN". New names mean
+/// new minutes count straight away, while true repeats within a session are
+/// still caught by name.
+enum MonitorSession {
+
+    static let baseKey  = "sharedMonitorSessionBase"   // minutes logged at start
+    static let startKey = "sharedMonitorSessionStart"  // epoch seconds
+
+    static func eventName(base: Int, minuteMark: Int) -> String {
+        base == 0
+            ? "\(SharedEventNames.screenUsagePrefix)\(minuteMark)"
+            : "\(SharedEventNames.screenUsagePrefix)b\(base)_m\(minuteMark)"
+    }
+
+    /// Minutes of usage since counting (re)started that the event marks.
+    static func minuteMark(of name: String) -> Int? {
+        guard name.hasPrefix(SharedEventNames.screenUsagePrefix) else { return nil }
+        let rest = name.dropFirst(SharedEventNames.screenUsagePrefix.count)
+        if let marker = rest.range(of: "_m") {
+            return Int(rest[marker.upperBound...])
+        }
+        return Int(rest)
+    }
+
+    /// When the current count started: the last restart if it was today,
+    /// otherwise midnight (the daily schedule restarts counting then).
+    static func countingStart(in defaults: UserDefaults?, now: Date = Date()) -> Date {
+        let startOfToday = Calendar.current.startOfDay(for: now)
+        let stored = Date(timeIntervalSince1970: defaults?.double(forKey: startKey) ?? 0)
+        return stored > startOfToday ? stored : startOfToday
+    }
+}
+
 extension DeviceActivityName {
     static let daily = Self("daily")
 }
