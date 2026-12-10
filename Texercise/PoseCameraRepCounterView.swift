@@ -60,6 +60,10 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
     /// so it's logged once per change instead of every frame.
     private var lastOverlayGeometryLog: String?
 
+    /// Frames analysed since the last frame-rate log (camera queue only).
+    private var analysedFrameCount = 0
+    private var frameRateWindowStart: Date?
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
@@ -92,7 +96,10 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
 
     private func configureSession() {
         session.beginConfiguration()
-        session.sessionPreset = .high
+        // 720p is plenty for Vision's body pose model (it scales frames down
+        // internally) and is less work per frame than .high (1080p), which
+        // leaves more room to keep up with fast reps.
+        session.sessionPreset = session.canSetSessionPreset(.hd1280x720) ? .hd1280x720 : .high
 
         guard
             let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front),
@@ -138,6 +145,8 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard shouldProcess else { return }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+
+        logFrameRateIfDue()
 
         guard let detection = detectPose(in: pixelBuffer) else { return }
         let (obs, visionOrientation) = detection
@@ -312,6 +321,24 @@ final class PoseCameraRepCounterController: UIViewController, AVCaptureVideoData
         case 270: return CGPoint(x: p.y, y: 1 - p.x)
         default:  return p
         }
+    }
+
+    /// Logs how many frames per second are being analysed, every 10s while
+    /// counting, so we can see whether processing keeps up with fast reps.
+    private func logFrameRateIfDue() {
+        let now = Date()
+        guard let start = frameRateWindowStart else {
+            frameRateWindowStart = now
+            analysedFrameCount = 0
+            return
+        }
+        analysedFrameCount += 1
+        let elapsed = now.timeIntervalSince(start)
+        guard elapsed >= 10 else { return }
+        let fps = Double(analysedFrameCount) / elapsed
+        repCounter.logSitup("POSE \(exerciseType) analysing \(String(format: "%.1f", fps)) frames/sec")
+        frameRateWindowStart = now
+        analysedFrameCount = 0
     }
 
     private func logOverlayGeometryIfChanged(delta: Int, outputMirrored: Bool, previewMirrored: Bool,

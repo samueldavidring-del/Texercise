@@ -30,19 +30,31 @@ final class PoseRepCounter {
     // Sit-up tracking: hysteresis between an "up" and a "down" torso angle
     // (shoulder → hip → knee). Lying flat reads ~160–180°.
     /// Torso angle at or below which a rep counts.
-    static let situpUpAngle: Double = 115
+    /// Was 115 — counted reps peaked at 107–114°, right on the edge, so a
+    /// quicker, shorter sit-up could fall just short.
+    static let situpUpAngle: Double = 120
     /// Torso angle above which you're back down and the next rep can count.
-    static let situpDownAngle: Double = 145
+    /// Was 145 — on a quick rep the flat position is only on screen briefly,
+    /// and one missed re-arm cost the next rep (a 7s gap in the log).
+    static let situpDownAngle: Double = 135
     private var situpIsUp = false
     private var situpCycleMinAngle: Double = 180
+    /// Highest angle seen since the last count, to log a missed re-arm.
+    private var situpCycleMaxAngle: Double = 0
     private var situpMissingFrames = 0
     private let situpMissingLogFrames = 30   // ~2s at 15fps
     private var lastCrunchCountTime: Date?
     private let crunchDebounceDuration: TimeInterval = 0.5
     
-    // Pushup tracking with debounce
+    // Pushup tracking: hysteresis on nose-to-wrist height, like sit-ups.
+    // Counts on reaching the bottom (diff < PushupDetector.downThreshold),
+    // then needs a clear return to the top before the next rep can count.
+    /// Nose-to-wrist height above which you're back up and re-armed.
+    static let pushupUpThreshold: Double = 0.14
+    private var pushupIsDown = false
+    private var pushupCycleMin: Double = .greatestFiniteMagnitude
     private var lastPushupCountTime: Date?
-    private let pushupDebounceDuration: TimeInterval = 0.5
+    private let pushupDebounceDuration: TimeInterval = 0.4
     
     func reset() {
         wasInPosition = false
@@ -57,7 +69,10 @@ final class PoseRepCounter {
         lastCrunchCountTime = nil
         situpIsUp = false
         situpCycleMinAngle = 180
+        situpCycleMaxAngle = 0
         situpMissingFrames = 0
+        pushupIsDown = false
+        pushupCycleMin = .greatestFiniteMagnitude
         lastPushupCountTime = nil
         consecutiveValidFrames = 0
         consecutiveInvalidFrames = 0
@@ -94,20 +109,38 @@ final class PoseRepCounter {
     }
     
     private func processPushup(observation: VNHumanBodyPoseObservation) -> Int {
-        let isInDownPosition = PushupDetector.detectPushup(observation: observation) ?? false
-        
-        let now = Date()
-        let canCount = lastPushupCountTime == nil || now.timeIntervalSince(lastPushupCountTime!) > pushupDebounceDuration
-        
-        // Count on transition to down position with debounce
-        if isInDownPosition && !wasInPosition && canCount {
-            repCount += 1
-            lastPushupCountTime = now
-            AudioServicesPlaySystemSound(1520)
-            print("💪 Pushup counted! Total: \(repCount)")
+        // A frame that can't be read keeps the current state. Before, it
+        // counted as "up", so at speed the brief bottom of a rep — when your
+        // face is close and detection dips — often never registered.
+        guard let diff = PushupDetector.measure(observation: observation) else {
+            return repCount
         }
-        
-        wasInPosition = isInDownPosition
+
+        if !pushupIsDown {
+            pushupCycleMin = min(pushupCycleMin, diff)
+
+            let now = Date()
+            let canCount = lastPushupCountTime == nil || now.timeIntervalSince(lastPushupCountTime!) > pushupDebounceDuration
+
+            if diff < PushupDetector.downThreshold && canCount {
+                repCount += 1
+                pushupIsDown = true
+                lastPushupCountTime = now
+                AudioServicesPlaySystemSound(1520)
+                logSitup("PUSHUP rep=\(repCount) noseToWrist=\(String(format: "%.2f", diff))")
+            } else if diff > Self.pushupUpThreshold {
+                // Back at the top without counting. If they went part-way
+                // down, log how close they came so thresholds can be tuned.
+                if pushupCycleMin < Self.pushupUpThreshold - 0.02 {
+                    logSitup("PUSHUP near-miss minNoseToWrist=\(String(format: "%.2f", pushupCycleMin)) needed<\(String(format: "%.2f", PushupDetector.downThreshold))")
+                }
+                pushupCycleMin = .greatestFiniteMagnitude
+            }
+        } else if diff > Self.pushupUpThreshold {
+            pushupIsDown = false
+            pushupCycleMin = .greatestFiniteMagnitude
+        }
+
         return repCount
     }
     
@@ -136,6 +169,7 @@ final class PoseRepCounter {
             if angle < Self.situpUpAngle && canCount {
                 repCount += 1
                 situpIsUp = true
+                situpCycleMaxAngle = angle
                 lastCrunchCountTime = now
                 AudioServicesPlaySystemSound(1520)
                 logSitup("SITUP rep=\(repCount) angle=\(Int(angle)) side=\(reading.side) conf=\(String(format: "%.2f", reading.confidence))")
@@ -151,6 +185,16 @@ final class PoseRepCounter {
         } else if angle > Self.situpDownAngle {
             situpIsUp = false
             situpCycleMinAngle = 180
+        } else {
+            // Still waiting to see you lie back. If you lay back part-way and
+            // are now sitting up again, that rep can't count — log how far
+            // back you got so the down threshold can be tuned.
+            let previousMax = situpCycleMaxAngle
+            situpCycleMaxAngle = max(situpCycleMaxAngle, angle)
+            if angle < Self.situpUpAngle && previousMax > Self.situpUpAngle + 10 {
+                logSitup("SITUP missed re-arm maxAngle=\(Int(previousMax)) needed>\(Int(Self.situpDownAngle))")
+                situpCycleMaxAngle = angle
+            }
         }
 
         return repCount

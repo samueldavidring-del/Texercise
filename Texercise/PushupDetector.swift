@@ -11,14 +11,31 @@ struct PushupDetector {
     /// 2. Both wrists visible at roughly shoulder height (body is horizontal)
     /// 3. Down = nose Y is at or below wrist Y level
     /// 4. Up  = nose Y is clearly above wrist Y level
+    ///
+    /// Returns true when down, false when up, nil when the frame can't be read.
     static func detectPushup(observation: VNHumanBodyPoseObservation) -> Bool? {
+        guard let noseToWristDiff = measure(observation: observation) else { return nil }
+        return noseToWristDiff < downThreshold
+    }
+
+    /// Nose-to-wrist height below which you're at the bottom of a rep.
+    static let downThreshold: Double = 0.10
+
+    /// Minimum joint confidence. Was 0.4; at the bottom of a fast rep your
+    /// face is close to the camera and confidence dips, so 0.4 threw away
+    /// exactly the frames that show the rep.
+    static let minConfidence: Float = 0.3
+
+    /// Nose height above the wrists (normalised, + = nose higher), or nil
+    /// when this frame doesn't show a head-on push-up position.
+    static func measure(observation: VNHumanBodyPoseObservation) -> Double? {
         guard let points = try? observation.recognizedPoints(.all) else { return nil }
         
-        guard let leftShoulder  = getPoint(points, .leftShoulder,  minConfidence: 0.4),
-              let rightShoulder = getPoint(points, .rightShoulder, minConfidence: 0.4),
-              let leftWrist     = getPoint(points, .leftWrist,     minConfidence: 0.4),
-              let rightWrist    = getPoint(points, .rightWrist,    minConfidence: 0.4),
-              let nose          = getPoint(points, .nose,          minConfidence: 0.4) else {
+        guard let leftShoulder  = getPoint(points, .leftShoulder,  minConfidence: minConfidence),
+              let rightShoulder = getPoint(points, .rightShoulder, minConfidence: minConfidence),
+              let leftWrist     = getPoint(points, .leftWrist,     minConfidence: minConfidence),
+              let rightWrist    = getPoint(points, .rightWrist,    minConfidence: minConfidence),
+              let nose          = getPoint(points, .nose,          minConfidence: minConfidence) else {
             return nil
         }
         
@@ -40,13 +57,9 @@ struct PushupDetector {
         // 3. Wrists must be in the lower portion of the frame (rules out arms raised while standing)
         guard wristCenterY < 0.65 else { return nil }
         
-        // 4. Down = nose at or below wrist level (nose-to-wrist diff < 0.10)
+        // 4. Down = nose at or below wrist level (diff < downThreshold)
         //    Up   = nose clearly above wrists
-        let noseToWristDiff = noseY - wristCenterY
-        let isDown = noseToWristDiff < 0.10
-        
-        print("💪 Pushup — noseToWrist: \(String(format: "%.2f", noseToWristDiff)) shoulderWidth: \(String(format: "%.2f", shoulderWidth)) isDown: \(isDown)")
-        return isDown
+        return noseY - wristCenterY
     }
     
     private static func getPoint(_ points: [VNHumanBodyPoseObservation.JointName: VNRecognizedPoint],
