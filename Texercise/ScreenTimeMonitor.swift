@@ -247,6 +247,7 @@ final class ScreenTimeMonitor {
             events[name] = DeviceActivityEvent(
                 applications: selection.applicationTokens,
                 categories: selection.categoryTokens,
+                webDomains: selection.webDomainTokens,
                 threshold: DateComponents(minute: minuteMark)
             )
         }
@@ -260,6 +261,7 @@ final class ScreenTimeMonitor {
             events[name] = DeviceActivityEvent(
                 applications: selection.applicationTokens,
                 categories: selection.categoryTokens,
+                webDomains: selection.webDomainTokens,
                 threshold: DateComponents(minute: maxDailyMinutes)
             )
         }
@@ -275,7 +277,9 @@ final class ScreenTimeMonitor {
                                maxDailyMinutes: Int) -> Int {
         let appCount = selection.applicationTokens.count
         let catCount = selection.categoryTokens.count
+        let webCount = selection.webDomainTokens.count
         var hash = appCount * 31 + catCount
+        hash = hash * 31 + webCount
         hash = hash * 31 + minutesPerPenalty
         hash = hash * 31 + maxDailyMinutes
         return hash

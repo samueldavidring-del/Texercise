@@ -6,6 +6,7 @@ struct SettingsView: View {
     @EnvironmentObject var goalSettings: GoalSettingsStore
 
     @State private var showingScreenTimePicker = false
+    @AppStorage(CoachNotifications.enabledKey) private var coachNotificationsEnabled = true
 
     // Snapshot of the screen-time-related values as they were when this screen
     // opened. Used to decide whether DeviceActivity needs re-registering.
@@ -104,6 +105,14 @@ struct SettingsView: View {
                                 .foregroundColor(.orange)
                         }
                     }
+                }
+
+                Section {
+                    Toggle("Weekly insights & challenges", isOn: $coachNotificationsEnabled)
+                } header: {
+                    Text("Coaching")
+                } footer: {
+                    Text("An occasional notification when your tracked screen time is trending up or down, and a nudge to raise the difficulty after a run of easy days.")
                 }
 
                 Section("Daily Goals") {

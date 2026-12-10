@@ -206,16 +206,20 @@ final class ScreenTimeCategoryStore: ObservableObject {
     }
 
     var hasSelection: Bool {
-        !activitySelection.applications.isEmpty || !activitySelection.categories.isEmpty
+        !activitySelection.applications.isEmpty
+            || !activitySelection.categories.isEmpty
+            || !activitySelection.webDomains.isEmpty
     }
 
     var selectionSummary: String {
         let appCount = activitySelection.applications.count
         let catCount = activitySelection.categories.count
-        if appCount == 0 && catCount == 0 { return "Nothing selected" }
+        let siteCount = activitySelection.webDomains.count
+        if appCount == 0 && catCount == 0 && siteCount == 0 { return "Nothing selected" }
         var parts: [String] = []
         if appCount > 0 { parts.append("\(appCount) app\(appCount == 1 ? "" : "s")") }
         if catCount > 0 { parts.append("\(catCount) categor\(catCount == 1 ? "y" : "ies")") }
+        if siteCount > 0 { parts.append("\(siteCount) website\(siteCount == 1 ? "" : "s")") }
         return parts.joined(separator: ", ")
     }
 }

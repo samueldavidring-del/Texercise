@@ -85,6 +85,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         let newPoints = currentPoints - 1
         defaults?.set(newPoints, forKey: SharedKeys.netPoints)
         defaults?.set(now, forKey: SharedKeys.lastUpdated)
+        DailyRecord.record(netPoints: newPoints, earnedPoints: nil, in: defaults)
 
         let eventsDate = defaults?.string(forKey: SharedKeys.screenTimeEventsTodayDate) ?? ""
         let existingEventCount = eventsDate == todayString
@@ -260,11 +261,12 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         }
         store.shield.applications = selection.applicationTokens.isEmpty ? nil : selection.applicationTokens
         store.shield.applicationCategories = selection.categoryTokens.isEmpty ? nil : .specific(selection.categoryTokens)
+        store.shield.webDomains = selection.webDomainTokens.isEmpty ? nil : selection.webDomainTokens
         let wasBlocking = defaults?.bool(forKey: SharedKeys.isBlocking) ?? false
         defaults?.set(true, forKey: SharedKeys.isBlocking)
         if !wasBlocking {
             let points = defaults?.integer(forKey: SharedKeys.netPoints) ?? 0
-            appendDebugLog("EXT_BLOCK applied apps=\(selection.applicationTokens.count) cats=\(selection.categoryTokens.count) points=\(points)")
+            appendDebugLog("EXT_BLOCK applied apps=\(selection.applicationTokens.count) cats=\(selection.categoryTokens.count) sites=\(selection.webDomainTokens.count) points=\(points)")
         }
         print("🔒 Apps blocked by extension")
     }
@@ -281,6 +283,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
     private func removeBlocking() {
         store.shield.applications = nil
         store.shield.applicationCategories = nil
+        store.shield.webDomains = nil
         defaults?.set(false, forKey: SharedKeys.isBlocking)
         print("🔓 Apps unblocked by extension")
     }

@@ -42,6 +42,10 @@ enum SharedKeys {
     static let overdraftPending     = "sharedOverdraftPending"
     static let overdraftPendingDate = "sharedOverdraftPendingDate"
 
+    // MARK: - Daily history for coaching notifications
+    /// JSON of [yyyy-MM-dd: DailyRecord.Day], last ~60 days.
+    static let dailyRecords = "sharedDailyRecords"
+
     // MARK: - Blocking
     static let blockingEvents = "sharedBlockingEvents"
 
@@ -190,6 +194,47 @@ enum Overdraft {
     private static func tomorrowString() -> String {
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
         return SharedDate.todayString(tomorrow)
+    }
+}
+
+/// The latest known net points for each day, written by the app on every
+/// update and by the extension on every screen time minute. The last write
+/// of a day is its end-of-day balance (or close to it). Used by the
+/// coaching notifications to spot streaks.
+enum DailyRecord {
+
+    struct Day: Codable {
+        var netPoints: Int
+        var earnedPoints: Int
+    }
+
+    private static let daysKept = 60
+
+    static func record(netPoints: Int, earnedPoints: Int?, in defaults: UserDefaults?) {
+        guard let defaults else { return }
+        var all = load(from: defaults)
+        let key = SharedDate.todayString()
+        var day = all[key] ?? Day(netPoints: netPoints, earnedPoints: earnedPoints ?? 0)
+        day.netPoints = netPoints
+        if let earnedPoints { day.earnedPoints = earnedPoints }
+        all[key] = day
+
+        if all.count > daysKept {
+            for oldKey in all.keys.sorted().prefix(all.count - daysKept) {
+                all[oldKey] = nil
+            }
+        }
+        if let data = try? JSONEncoder().encode(all) {
+            defaults.set(data, forKey: SharedKeys.dailyRecords)
+        }
+    }
+
+    static func load(from defaults: UserDefaults?) -> [String: Day] {
+        guard let data = defaults?.data(forKey: SharedKeys.dailyRecords),
+              let decoded = try? JSONDecoder().decode([String: Day].self, from: data) else {
+            return [:]
+        }
+        return decoded
     }
 }
 

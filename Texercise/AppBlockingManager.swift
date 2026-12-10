@@ -68,6 +68,7 @@ final class AppBlockingManager: ObservableObject {
 
         ScreenTimeMonitor.shared.syncNetPoints(effectivePoints)
         ScreenTimeMonitor.shared.syncEarnedPoints(earnedPoints)
+        DailyRecord.record(netPoints: effectivePoints, earnedPoints: earnedPoints, in: defaults)
 
         print("🔵 AppBlockingManager.update: netPoints=\(netPoints), floor=\(floorPoints), earned=\(earnedPoints), last=\(lastNetPoints ?? -999)")
 
@@ -174,15 +175,17 @@ final class AppBlockingManager: ObservableObject {
         // Prefer the in-memory selection; fall back to the copy saved in the
         // App Group (the same one the extension blocks with).
         var selection = categoryStore.activitySelection
-        if selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty,
+        if selection.applicationTokens.isEmpty && selection.categoryTokens.isEmpty
+            && selection.webDomainTokens.isEmpty,
            let stored = StoredActivitySelection.load(from: defaults) {
             selection = stored
         }
 
         let appTokens = selection.applicationTokens
         let categoryTokens = selection.categoryTokens
+        let webTokens = selection.webDomainTokens
 
-        guard !appTokens.isEmpty || !categoryTokens.isEmpty else {
+        guard !appTokens.isEmpty || !categoryTokens.isEmpty || !webTokens.isEmpty else {
             print("⚠️ Cannot block - no apps selected")
             appendDebugLog("MAIN_BLOCK skipped — no apps or categories selected")
             return
@@ -190,12 +193,13 @@ final class AppBlockingManager: ObservableObject {
 
         store.shield.applications = appTokens.isEmpty ? nil : appTokens
         store.shield.applicationCategories = categoryTokens.isEmpty ? nil : .specific(categoryTokens)
+        store.shield.webDomains = webTokens.isEmpty ? nil : webTokens
 
         let wasBlocking = isBlocking
         isBlocking = true
         defaults?.set(true, forKey: SharedKeys.isBlocking)
         if !wasBlocking {
-            appendDebugLog("MAIN_BLOCK applied apps=\(appTokens.count) cats=\(categoryTokens.count) auth=\(liveStatus)")
+            appendDebugLog("MAIN_BLOCK applied apps=\(appTokens.count) cats=\(categoryTokens.count) sites=\(webTokens.count) auth=\(liveStatus)")
         }
         print("🔒 Apps blocked")
     }
@@ -204,6 +208,7 @@ final class AppBlockingManager: ObservableObject {
         let wasBlocking = isBlocking || (defaults?.bool(forKey: SharedKeys.isBlocking) ?? false)
         store.shield.applications = nil
         store.shield.applicationCategories = nil
+        store.shield.webDomains = nil
         isBlocking = false
         defaults?.set(false, forKey: SharedKeys.isBlocking)
         if wasBlocking {

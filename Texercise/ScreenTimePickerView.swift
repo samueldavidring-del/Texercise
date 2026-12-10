@@ -85,7 +85,7 @@ struct ScreenTimePickerView: View {
                             Text("You've already used tracked apps today, so this change starts tomorrow. Until then, the apps below are still tracked and can still lock. Adding apps always applies straight away.")
                                 .foregroundColor(.orange)
                         } else {
-                            Text("Select which apps and categories count against your screen time points.")
+                            Text("Select which apps, categories and websites count against your screen time points. Websites are tracked in Safari.")
                         }
                     }
                     
@@ -108,6 +108,16 @@ struct ScreenTimePickerView: View {
                                         Image(systemName: "app.fill")
                                             .foregroundColor(.purple)
                                         Text(app.localizedDisplayName ?? "Unknown App")
+                                    }
+                                }
+                            }
+
+                            if !categoryStore.activitySelection.webDomains.isEmpty {
+                                ForEach(Array(categoryStore.activitySelection.webDomains), id: \.self) { site in
+                                    HStack {
+                                        Image(systemName: "safari.fill")
+                                            .foregroundColor(.teal)
+                                        Text(site.domain ?? "Website")
                                     }
                                 }
                             }
