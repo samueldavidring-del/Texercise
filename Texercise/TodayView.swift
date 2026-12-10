@@ -34,6 +34,75 @@ struct TodayView: View {
         )
     }
     
+    // MARK: - Screen time left
+    //
+    // Testers found net points hard to translate into "how long can I keep
+    // using my apps?", so the headline is minutes left and points sit
+    // underneath. Minutes left is the smaller of what your points buy and
+    // what's left under the daily limit (if one is set).
+
+    /// Minutes of tracked app time your current net points pay for.
+    private var minutesLeftFromPoints: Int {
+        max(0, todayPoints) * max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
+    }
+
+    /// Minutes left under the hard daily limit, or nil when no limit is set.
+    private var minutesLeftUnderDailyLimit: Int? {
+        let limit = pointSettings.settings.maxDailyScreenTimeMinutes
+        guard limit > 0 else { return nil }
+        return max(0, limit - screenTimeStore.totalMinutes(on: Date()))
+    }
+
+    private var screenTimeMinutesLeft: Int {
+        min(minutesLeftFromPoints, minutesLeftUnderDailyLimit ?? Int.max)
+    }
+
+    /// True when the daily limit, not points, is what's holding you back.
+    private var isLimitedByDailyLimit: Bool {
+        guard let underLimit = minutesLeftUnderDailyLimit else { return false }
+        return underLimit < minutesLeftFromPoints
+    }
+
+    private var isDailyLimitReached: Bool {
+        blockingManager.isHardBlocked || minutesLeftUnderDailyLimit == 0
+    }
+
+    /// Headline for the centre of the rings / the no-goals card.
+    @ViewBuilder
+    private func screenTimeLeftSummary(numberSize: CGFloat) -> some View {
+        VStack(spacing: 4) {
+            if isDailyLimitReached {
+                Text("Locked")
+                    .font(.system(size: numberSize * 0.75, weight: .bold))
+                    .foregroundColor(.red)
+                Text("Daily limit reached")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else if screenTimeMinutesLeft == 0 {
+                Text("0 min")
+                    .font(.system(size: numberSize, weight: .bold))
+                    .foregroundColor(.red)
+                Text("Apps locked · earn more")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            } else {
+                Text("\(screenTimeMinutesLeft) min")
+                    .font(.system(size: numberSize, weight: .bold))
+                    .foregroundColor(.green)
+                    .minimumScaleFactor(0.5)
+                    .lineLimit(1)
+                Text(isLimitedByDailyLimit ? "left · daily limit" : "screen time left")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+
+            Text("\(todayPoints) net points")
+                .font(.caption2)
+                .foregroundColor(todayPoints >= 0 ? .secondary : .red)
+        }
+        .multilineTextAlignment(.center)
+    }
+
     private var todaysWorkouts: [WorkoutSummary] {
         healthStore.workouts(on: Date())
     }
@@ -142,16 +211,9 @@ struct TodayView: View {
                                 exerciseEnabled: goalSettings.goals.exerciseGoalEnabled
                             )
                             
-                            // Net Points in center of rings
-                            VStack(spacing: 4) {
-                                Text("\(todayPoints)")
-                                    .font(.system(size: 48, weight: .bold))
-                                    .foregroundColor(todayPoints >= 0 ? .green : .red)
-                                
-                                Text("Net Points")
-                                    .font(.caption)
-                                    .foregroundColor(.secondary)
-                            }
+                            // Screen time left (with net points) in center of rings
+                            screenTimeLeftSummary(numberSize: 40)
+                                .padding(.horizontal, 40)
                         }
                         .padding(.vertical)
                         .padding(.horizontal)
@@ -221,15 +283,13 @@ struct TodayView: View {
                         .padding(.bottom)
                         .padding(.horizontal)
                     } else {
-                        // Show net points card if no goals enabled
+                        // Show screen time left card if no goals enabled
                         VStack(spacing: 8) {
-                            Text("Today's Net Points")
+                            Text("Screen Time Left Today")
                                 .font(.headline)
                                 .foregroundColor(.secondary)
                             
-                            Text("\(todayPoints)")
-                                .font(.system(size: 72, weight: .bold))
-                                .foregroundColor(todayPoints >= 0 ? .green : .red)
+                            screenTimeLeftSummary(numberSize: 64)
                         }
                         .frame(maxWidth: .infinity)
                         .padding()
