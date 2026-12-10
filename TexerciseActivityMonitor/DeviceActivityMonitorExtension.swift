@@ -107,8 +107,12 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             return
         }
 
-        if newPoints <= 0 {
-            print("🔴 Points at or below 0 — blocking")
+        // Apps lock when points reach -overdraft (0 when no overdraft is set).
+        let overdraft = Overdraft.active(in: defaults)
+        let lockAt = -overdraft
+
+        if newPoints <= lockAt {
+            print("🔴 Points at or below \(lockAt) (overdraft \(overdraft)) — blocking")
             NotificationScheduler.cancelScreenTimeWarning()
             let wasBlocking = defaults?.bool(forKey: SharedKeys.isBlocking) ?? false
             applyBlocking()
@@ -121,10 +125,11 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         } else {
             let earnedPoints = defaults?.integer(forKey: SharedKeys.earnedPoints) ?? 0
             let accuratePoints = earnedPoints > 0 ? earnedPoints - totalEventsToday : newPoints
-            let previousAccuratePoints = accuratePoints + 1
-            if accuratePoints <= 5 && accuratePoints > 0 && previousAccuratePoints > 5 {
-                print("⏳ Crossed into warning zone — \(accuratePoints) pts remaining")
-                NotificationScheduler.scheduleScreenTimeWarning(minutesLeft: accuratePoints)
+            let pointsUntilLock = accuratePoints - lockAt
+            let previousPointsUntilLock = pointsUntilLock + 1
+            if pointsUntilLock <= 5 && pointsUntilLock > 0 && previousPointsUntilLock > 5 {
+                print("⏳ Crossed into warning zone — \(pointsUntilLock) pts until lock")
+                NotificationScheduler.scheduleScreenTimeWarning(minutesLeft: pointsUntilLock)
             }
         }
     }

@@ -96,20 +96,28 @@ final class AppBlockingManager: ObservableObject {
 
         isHardBlocked = false
 
-        if effectivePoints < blockingThreshold {
+        // Overdraft lets points go below zero before locking. Apps lock when
+        // points reach -overdraft — "at or below", matching the extension.
+        // (This used to be "below 0" here but "at or below 0" in the
+        // extension, so at exactly 0 the app lifted the extension's block.)
+        let overdraft = Overdraft.active(in: defaults)
+        let lockAt = blockingThreshold - overdraft
+        let pointsUntilLock = effectivePoints - lockAt
+
+        if effectivePoints <= lockAt {
             applyRestrictions()
             NotificationScheduler.cancelScreenTimeWarning()
             NotificationScheduler.cancelBlockingWarning()
 
-        } else if effectivePoints <= warningThreshold {
-            removeRestrictions(reason: "warning zone net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints)")
-            if let last = lastNetPoints, last > warningThreshold {
+        } else if pointsUntilLock <= warningThreshold {
+            removeRestrictions(reason: "warning zone net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints) overdraft=\(overdraft)")
+            if let last = lastNetPoints, last - lockAt > warningThreshold {
                 print("⚠️ Crossed into warning zone — firing warning notification")
-                NotificationScheduler.scheduleScreenTimeWarning(minutesLeft: effectivePoints)
+                NotificationScheduler.scheduleScreenTimeWarning(minutesLeft: pointsUntilLock)
             }
 
         } else {
-            removeRestrictions(reason: "above warning net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints)")
+            removeRestrictions(reason: "above warning net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints) overdraft=\(overdraft)")
             NotificationScheduler.cancelBlockingWarning()
             NotificationScheduler.cancelScreenTimeWarning()
         }

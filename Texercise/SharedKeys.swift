@@ -35,6 +35,13 @@ enum SharedKeys {
     static let pendingScreenTimeMinutes = "sharedPendingScreenTimeMinutes"
     static let pendingScreenTimeDate    = "sharedPendingScreenTimeDate"
 
+    // MARK: - Overdraft (borrowing below zero)
+    /// Points you may go below zero today before apps lock.
+    static let overdraftActive      = "sharedOverdraftActive"
+    /// A raised overdraft waiting to take effect, and the day it starts.
+    static let overdraftPending     = "sharedOverdraftPending"
+    static let overdraftPendingDate = "sharedOverdraftPendingDate"
+
     // MARK: - Blocking
     static let blockingEvents = "sharedBlockingEvents"
 
@@ -111,6 +118,78 @@ enum HardBlock {
     /// The configured ceiling in minutes. 0 means no limit.
     static func limit(in defaults: UserDefaults?) -> Int {
         max(0, defaults?.integer(forKey: SharedKeys.maxDailyScreenTimeMinutes) ?? 0)
+    }
+}
+
+/// How far below zero points can go before apps lock, readable from every
+/// target. Apps lock when net points reach -active(in:).
+///
+/// Lowering the overdraft (stricter) applies at once. Raising it after
+/// tracked apps have been used today waits until tomorrow, so it can't be
+/// used to unlock apps mid-binge.
+enum Overdraft {
+
+    /// Most points anyone can borrow.
+    static let maximum = 30
+
+    /// Today's overdraft. Promotes a pending raise once its day arrives.
+    static func active(in defaults: UserDefaults?) -> Int {
+        guard let defaults else { return 0 }
+        promoteIfDue(in: defaults)
+        return clamp(defaults.integer(forKey: SharedKeys.overdraftActive))
+    }
+
+    /// A raise waiting for tomorrow, if there is one.
+    static func pending(in defaults: UserDefaults?) -> Int? {
+        guard let defaults else { return nil }
+        promoteIfDue(in: defaults)
+        guard let date = defaults.string(forKey: SharedKeys.overdraftPendingDate), !date.isEmpty else {
+            return nil
+        }
+        return clamp(defaults.integer(forKey: SharedKeys.overdraftPending))
+    }
+
+    /// Records the overdraft the user chose in Settings.
+    /// - Parameter usageLoggedToday: true once tracked apps have been used today.
+    static func request(_ value: Int, in defaults: UserDefaults?, usageLoggedToday: Bool) {
+        guard let defaults else { return }
+        let requested = clamp(value)
+        let current = active(in: defaults)
+
+        if requested <= current || !usageLoggedToday {
+            defaults.set(requested, forKey: SharedKeys.overdraftActive)
+            clearPending(in: defaults)
+            return
+        }
+
+        // Raising mid-day: leave an existing identical request alone so its
+        // start date isn't pushed back every time settings are saved.
+        if pending(in: defaults) == requested { return }
+        defaults.set(requested, forKey: SharedKeys.overdraftPending)
+        defaults.set(tomorrowString(), forKey: SharedKeys.overdraftPendingDate)
+    }
+
+    private static func promoteIfDue(in defaults: UserDefaults) {
+        guard let date = defaults.string(forKey: SharedKeys.overdraftPendingDate),
+              !date.isEmpty,
+              date <= SharedDate.todayString() else { return }
+        defaults.set(clamp(defaults.integer(forKey: SharedKeys.overdraftPending)),
+                     forKey: SharedKeys.overdraftActive)
+        clearPending(in: defaults)
+    }
+
+    private static func clearPending(in defaults: UserDefaults) {
+        defaults.removeObject(forKey: SharedKeys.overdraftPending)
+        defaults.set("", forKey: SharedKeys.overdraftPendingDate)
+    }
+
+    private static func clamp(_ value: Int) -> Int {
+        min(max(0, value), maximum)
+    }
+
+    private static func tomorrowString() -> String {
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        return SharedDate.todayString(tomorrow)
     }
 }
 

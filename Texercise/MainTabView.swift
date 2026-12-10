@@ -102,6 +102,9 @@ struct MainTabView: View {
             // Wire the store into the singleton consumer once it's available.
             ScreenTimeConsumer.shared.screenTimeStore = screenTimeStore
 
+            // Apply tracked-app changes that were waiting for a new day.
+            ScreenTimeCategoryStore.shared.applyPendingChangesIfDue()
+
             ScreenTimeConsumer.shared.consume()
             AppBlockingManager.shared.update(
                 netPoints: netPoints,

@@ -86,6 +86,9 @@ struct SettingsView: View {
                 // Hard daily ceiling — locks apps regardless of points balance.
                 MaxDailyLimitSection(settings: $pointSettings.settings)
 
+                // Borrowing below zero before apps lock.
+                OverdraftSection(settings: $pointSettings.settings)
+
                 // Re-registering DeviceActivity thresholds mid-day resets its
                 // cumulative counters and re-fires every event already fired
                 // today, which inflates the screen time log. So changes only
@@ -220,6 +223,43 @@ struct SettingsView: View {
 
         initialLimit = maxDailyMinutes
         initialPenalty = minutesPerPenalty
+    }
+}
+
+// MARK: - Overdraft
+
+/// Lets people borrow up to `Overdraft.maximum` points below zero — e.g. for
+/// a morning game before they've exercised — and earn them back later.
+struct OverdraftSection: View {
+    @Binding var settings: PointSettings
+
+    private let appGroup = "group.com.samring.texercise"
+
+    var body: some View {
+        Section {
+            Stepper(value: $settings.overdraftPoints, in: 0...Overdraft.maximum, step: 5) {
+                HStack {
+                    Text("Borrow up to")
+                    Spacer()
+                    Text(settings.overdraftPoints == 0 ? "Off" : "\(settings.overdraftPoints) points")
+                        .foregroundColor(.secondary)
+                }
+            }
+        } header: {
+            Text("Overdraft")
+        } footer: {
+            // Re-read on every render; PointSettingsStore has already passed
+            // the new value to Overdraft by the time this body runs.
+            let defaults = UserDefaults(suiteName: appGroup)
+            let active = Overdraft.active(in: defaults)
+            if let pending = Overdraft.pending(in: defaults) {
+                Text("You've already used tracked apps today, so borrowing up to \(pending) points starts tomorrow. Today you can borrow up to \(active).")
+            } else if active > 0 {
+                Text("Your apps keep working until you're \(active) points below zero. Earn them back with steps, workouts and exercises.")
+            } else {
+                Text("Apps lock as soon as you run out of points. Turn this on to borrow time — for example a morning game before you've exercised — and earn it back later.")
+            }
+        }
     }
 }
 

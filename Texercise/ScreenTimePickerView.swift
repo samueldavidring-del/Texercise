@@ -14,10 +14,18 @@ struct ScreenTimePickerView: View {
         NavigationView {
             Form {
                 Section {
-                    Toggle("Track Screen Time", isOn: $categoryStore.isTrackingEnabled)
+                    Toggle("Track Screen Time", isOn: Binding(
+                        get: { categoryStore.isTrackingEnabled && !categoryStore.trackingOffPending },
+                        set: { categoryStore.requestTrackingEnabled($0) }
+                    ))
                         .tint(.blue)
                 } footer: {
-                    Text("When enabled, time spent in selected apps and categories will count against your daily points.")
+                    if categoryStore.trackingOffPending {
+                        Text("You've already used tracked apps today, so tracking turns off tomorrow. Until then your apps are still tracked and can still lock.")
+                            .foregroundColor(.orange)
+                    } else {
+                        Text("When enabled, time spent in selected apps and categories will count against your daily points.")
+                    }
                 }
                 
                 if categoryStore.isTrackingEnabled {
@@ -73,7 +81,12 @@ struct ScreenTimePickerView: View {
                     } header: {
                         Text("Apps & Categories")
                     } footer: {
-                        Text("Select which apps and categories count against your screen time points.")
+                        if categoryStore.pendingSelection != nil {
+                            Text("You've already used tracked apps today, so this change starts tomorrow. Until then, the apps below are still tracked and can still lock. Adding apps always applies straight away.")
+                                .foregroundColor(.orange)
+                        } else {
+                            Text("Select which apps and categories count against your screen time points.")
+                        }
                     }
                     
                     // Show selected apps/categories list if any
@@ -102,7 +115,7 @@ struct ScreenTimePickerView: View {
                         
                         Section {
                             Button("Clear All Selections") {
-                                categoryStore.activitySelection = FamilyActivitySelection()
+                                categoryStore.requestSelection(FamilyActivitySelection())
                             }
                             .foregroundColor(.red)
                         }
@@ -118,7 +131,10 @@ struct ScreenTimePickerView: View {
             }
             .familyActivityPicker(
                 isPresented: $showingPicker,
-                selection: $categoryStore.activitySelection
+                selection: Binding(
+                    get: { categoryStore.selectionForPicker },
+                    set: { categoryStore.requestSelection($0) }
+                )
             )
             .onAppear {
                 familyControlsManager.checkAuthorization()

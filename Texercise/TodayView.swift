@@ -41,9 +41,19 @@ struct TodayView: View {
     // underneath. Minutes left is the smaller of what your points buy and
     // what's left under the daily limit (if one is set).
 
-    /// Minutes of tracked app time your current net points pay for.
+    /// Points you may borrow below zero today before apps lock.
+    private var overdraftToday: Int {
+        Overdraft.active(in: UserDefaults(suiteName: "group.com.samring.texercise"))
+    }
+
+    /// Points currently borrowed (how far below zero you are).
+    private var pointsBorrowed: Int {
+        max(0, -todayPoints)
+    }
+
+    /// Minutes of tracked app time your net points (plus any overdraft) pay for.
     private var minutesLeftFromPoints: Int {
-        max(0, todayPoints) * max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
+        max(0, todayPoints + overdraftToday) * max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
     }
 
     /// Minutes left under the hard daily limit, or nil when no limit is set.
@@ -88,12 +98,14 @@ struct TodayView: View {
             } else {
                 Text("\(screenTimeMinutesLeft) min")
                     .font(.system(size: numberSize, weight: .bold))
-                    .foregroundColor(.green)
+                    .foregroundColor(pointsBorrowed > 0 ? .orange : .green)
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
-                Text(isLimitedByDailyLimit ? "left · daily limit" : "screen time left")
+                Text(isLimitedByDailyLimit ? "left · daily limit"
+                     : pointsBorrowed > 0 ? "left · \(pointsBorrowed) borrowed"
+                     : "screen time left")
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(pointsBorrowed > 0 && !isLimitedByDailyLimit ? .orange : .secondary)
             }
 
             Text("\(todayPoints) net points")

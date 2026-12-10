@@ -15,6 +15,10 @@ struct PointSettings: Codable, Equatable {
     /// rest of the day regardless of how many points are banked.
     var maxDailyScreenTimeMinutes: Int = 0
 
+    /// Points you may borrow below zero before apps lock (0–30). The value
+    /// actually enforced today lives in the App Group — see `Overdraft`.
+    var overdraftPoints: Int = 0
+
     static var `default`: PointSettings {
         PointSettings()
     }
@@ -40,6 +44,7 @@ struct PointSettings: Codable, Equatable {
         case plankSecondsPerPoint
         case lungeRepsPerPoint
         case maxDailyScreenTimeMinutes
+        case overdraftPoints
     }
 
     init(from decoder: Decoder) throws {
@@ -64,6 +69,8 @@ struct PointSettings: Codable, Equatable {
             ?? fallback.lungeRepsPerPoint
         maxDailyScreenTimeMinutes = try container.decodeIfPresent(Int.self, forKey: .maxDailyScreenTimeMinutes)
             ?? fallback.maxDailyScreenTimeMinutes
+        overdraftPoints = try container.decodeIfPresent(Int.self, forKey: .overdraftPoints)
+            ?? fallback.overdraftPoints
     }
 }
 
@@ -101,5 +108,8 @@ class PointSettingsStore: ObservableObject {
         let shared = UserDefaults(suiteName: appGroup)
         shared?.set(max(0, settings.maxDailyScreenTimeMinutes), forKey: SharedKeys.maxDailyScreenTimeMinutes)
         shared?.set(max(1, settings.screenTimeMinutesPerPenalty), forKey: SharedKeys.minutesPerPenalty)
+
+        let usageLog = (shared?.array(forKey: SharedKeys.screenTimeEventLog) as? [String]) ?? []
+        Overdraft.request(settings.overdraftPoints, in: shared, usageLoggedToday: !usageLog.isEmpty)
     }
 }
