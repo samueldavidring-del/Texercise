@@ -173,19 +173,39 @@ struct TodayView: View {
     /// One-line status shown under the rings (the rings' centre only has
     /// room for the number).
     private var screenTimeStatusLine: String {
-        let status: String
         if isDailyLimitReached {
-            status = "Daily limit reached"
+            return "Daily limit reached"
         } else if screenTimeMinutesLeft == 0 {
-            status = "Apps locked · earn more"
+            return overdraftToday > 0
+                ? "Overdraft used up · earn more to unlock"
+                : "Apps locked · earn more"
         } else if isLimitedByDailyLimit {
-            status = "Screen time left · daily limit"
+            return "Screen time left · capped by your daily limit"
         } else if pointsBorrowed > 0 {
-            status = "Screen time left · \(pointsBorrowed) borrowed"
+            return "Borrowing \(pointsBorrowed) of \(overdraftToday) overdraft points"
         } else {
-            status = "Screen time left"
+            return "Screen time left"
         }
-        return "\(status) · \(todayPoints) net points"
+    }
+
+    /// The sum behind "N min left", so it's clear where the number comes
+    /// from — e.g. "-3 net points + 5 overdraft = 2 min".
+    private var screenTimeMathLine: String {
+        let minutesPerPoint = max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
+        var points = "\(todayPoints) net point\(abs(todayPoints) == 1 ? "" : "s")"
+        if overdraftToday > 0 {
+            points += " + \(overdraftToday) overdraft"
+        }
+        var math = overdraftToday > 0 || minutesPerPoint > 1
+            ? (minutesPerPoint > 1 ? "(\(points)) × \(minutesPerPoint) min" : points)
+            : points
+        if overdraftToday > 0 || minutesPerPoint > 1 {
+            math += " = \(minutesLeftFromPoints) min"
+        }
+        if let underLimit = minutesLeftUnderDailyLimit {
+            math += " · \(underLimit) min left under daily limit"
+        }
+        return math
     }
 
     private var screenTimeColor: Color {
@@ -340,12 +360,17 @@ struct TodayView: View {
                         .padding(.top)
                         .padding(.horizontal)
 
-                        Text(screenTimeStatusLine)
-                            .font(.caption)
-                            .foregroundColor(screenTimeColor == .green ? .secondary : screenTimeColor)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal)
-                            .padding(.bottom, 8)
+                        VStack(spacing: 2) {
+                            Text(screenTimeStatusLine)
+                                .font(.caption)
+                                .foregroundColor(screenTimeColor == .green ? .secondary : screenTimeColor)
+                            Text(screenTimeMathLine)
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                        .padding(.bottom, 8)
 
                         latestCoachMessageCard
                         
