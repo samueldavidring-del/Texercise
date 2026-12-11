@@ -296,3 +296,146 @@ struct StoredActivitySelection {
         return try? JSONDecoder().decode(FamilyActivitySelection.self, from: data)
     }
 }
+
+
+// MARK: - Starting the daily schedule (app and extension)
+
+/// Builds the minute events and starts the repeating daily schedule. Shared
+/// so the monitor extension can switch to a waiting tracked-app list at
+/// midnight, without waiting for the app to be opened.
+enum MonitorStarter {
+
+    static let defaultTrackedMinutes = 480
+    static let maxEventCount = 500
+
+    static var schedule: DeviceActivitySchedule {
+        DeviceActivitySchedule(
+            intervalStart: DateComponents(hour: 0, minute: 0),
+            intervalEnd: DateComponents(hour: 23, minute: 59),
+            repeats: true,
+            warningTime: DateComponents(minute: 1)
+        )
+    }
+
+    /// Minutes already logged today. A (re)started schedule counts from zero,
+    /// so the new session's events are named after this (see MonitorSession).
+    static func minutesLoggedToday(in defaults: UserDefaults?, minutesPerPenalty: Int) -> Int {
+        let startOfToday = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        let todaysLog = ((defaults?.array(forKey: SharedKeys.screenTimeEventLog) as? [String]) ?? []).filter { entry in
+            guard let tsStr = entry.split(separator: "|").last, let ts = Double(tsStr) else { return false }
+            return ts >= startOfToday
+        }
+        return todaysLog.count * max(1, minutesPerPenalty)
+    }
+
+    /// Stops and restarts the daily schedule for `selection`, and records the
+    /// session base/start the extension uses. Returns the number of events.
+    @discardableResult
+    static func start(selection: FamilyActivitySelection,
+                      minutesPerPenalty: Int,
+                      maxDailyMinutes: Int,
+                      base: Int,
+                      defaults: UserDefaults?) throws -> Int {
+        let events = buildEvents(selection: selection,
+                                 minutesPerPenalty: minutesPerPenalty,
+                                 maxDailyMinutes: maxDailyMinutes,
+                                 base: base)
+        let center = DeviceActivityCenter()
+        center.stopMonitoring([.daily])
+        try center.startMonitoring(.daily, during: schedule, events: events)
+        defaults?.set(base, forKey: MonitorSession.baseKey)
+        defaults?.set(Date().timeIntervalSince1970, forKey: MonitorSession.startKey)
+        return events.count
+    }
+
+    static func buildEvents(selection: FamilyActivitySelection,
+                            minutesPerPenalty: Int,
+                            maxDailyMinutes: Int,
+                            base: Int) -> [DeviceActivityEvent.Name: DeviceActivityEvent] {
+
+        var events: [DeviceActivityEvent.Name: DeviceActivityEvent] = [:]
+        let step = max(1, minutesPerPenalty)
+
+        // Register per-minute counting events all the way to the ceiling, so
+        // counting can't stop early while usage continues unrecorded.
+        let trackedMinutes = maxDailyMinutes > 0 ? maxDailyMinutes : defaultTrackedMinutes
+        let eventCount = min(maxEventCount, max(1, Int(ceil(Double(trackedMinutes) / Double(step)))))
+
+        for i in 1...eventCount {
+            let minuteMark = i * step
+            let name = DeviceActivityEvent.Name(MonitorSession.eventName(base: base, minuteMark: minuteMark))
+            events[name] = DeviceActivityEvent(
+                applications: selection.applicationTokens,
+                categories: selection.categoryTokens,
+                webDomains: selection.webDomainTokens,
+                threshold: DateComponents(minute: minuteMark)
+            )
+        }
+
+        // A dedicated lockout event, kept separate from the counting series.
+        // Only for a session that starts from zero: its threshold counts from
+        // the restart, so after a mid-day restart it would fire late. The
+        // extension also checks the limit against today's logged minutes,
+        // which covers every session.
+        if maxDailyMinutes > 0 && base == 0 {
+            let name = DeviceActivityEvent.Name(SharedEventNames.dailyLimitReached)
+            events[name] = DeviceActivityEvent(
+                applications: selection.applicationTokens,
+                categories: selection.categoryTokens,
+                webDomains: selection.webDomainTokens,
+                threshold: DateComponents(minute: maxDailyMinutes)
+            )
+        }
+
+        return events
+    }
+}
+
+/// Tracked-app changes that wait for a new day (removing apps or turning
+/// tracking off after use), copied into the App Group so the extension can
+/// apply them at midnight. The app keeps its own copy and applies it on the
+/// next open too, as a backstop.
+enum PendingTrackingChange {
+
+    private static let selectionKey   = "sharedPendingSelection"
+    private static let trackingOffKey = "sharedPendingTrackingOff"
+    private static let requestedOnKey = "sharedPendingRequestedOn"
+
+    struct Change {
+        let selection: FamilyActivitySelection?
+        let trackingOff: Bool
+        let requestedOn: String
+    }
+
+    static func save(selection: FamilyActivitySelection?, trackingOff: Bool, requestedOn: String,
+                     in defaults: UserDefaults?) {
+        guard selection != nil || trackingOff else {
+            clear(in: defaults)
+            return
+        }
+        if let selection, let data = try? JSONEncoder().encode(selection) {
+            defaults?.set(data, forKey: selectionKey)
+        } else {
+            defaults?.removeObject(forKey: selectionKey)
+        }
+        defaults?.set(trackingOff, forKey: trackingOffKey)
+        defaults?.set(requestedOn, forKey: requestedOnKey)
+    }
+
+    static func load(from defaults: UserDefaults?) -> Change? {
+        guard let requestedOn = defaults?.string(forKey: requestedOnKey), !requestedOn.isEmpty else { return nil }
+        var selection: FamilyActivitySelection?
+        if let data = defaults?.data(forKey: selectionKey) {
+            selection = try? JSONDecoder().decode(FamilyActivitySelection.self, from: data)
+        }
+        let trackingOff = defaults?.bool(forKey: trackingOffKey) ?? false
+        guard selection != nil || trackingOff else { return nil }
+        return Change(selection: selection, trackingOff: trackingOff, requestedOn: requestedOn)
+    }
+
+    static func clear(in defaults: UserDefaults?) {
+        defaults?.removeObject(forKey: selectionKey)
+        defaults?.removeObject(forKey: trackingOffKey)
+        defaults?.set("", forKey: requestedOnKey)
+    }
+}

@@ -168,6 +168,7 @@ final class ScreenTimeCategoryStore: ObservableObject {
             UserDefaults.standard.set(encoded, forKey: Keys.pendingSelection)
         }
         UserDefaults.standard.set(SharedDate.todayString(), forKey: Keys.pendingDate)
+        mirrorPendingToAppGroup()
         print("⏳ Selection change removes apps after use today — removals apply tomorrow, additions now")
     }
 
@@ -182,6 +183,7 @@ final class ScreenTimeCategoryStore: ObservableObject {
         if usageLoggedToday {
             setTrackingOffPending(true)
             UserDefaults.standard.set(SharedDate.todayString(), forKey: Keys.pendingDate)
+            mirrorPendingToAppGroup()
             print("⏳ Tracking turned off after use today — applying tomorrow")
         } else {
             setTrackingOffPending(false)
@@ -210,11 +212,24 @@ final class ScreenTimeCategoryStore: ObservableObject {
     private func clearPendingSelection() {
         pendingSelection = nil
         UserDefaults.standard.removeObject(forKey: Keys.pendingSelection)
+        mirrorPendingToAppGroup()
     }
 
     private func setTrackingOffPending(_ value: Bool) {
         trackingOffPending = value
         UserDefaults.standard.set(value, forKey: Keys.trackingOffPending)
+        mirrorPendingToAppGroup()
+    }
+
+    /// Keeps the extension's copy of the waiting change in step, so it can
+    /// apply it at midnight even if the app isn't opened.
+    private func mirrorPendingToAppGroup() {
+        PendingTrackingChange.save(
+            selection: pendingSelection,
+            trackingOff: trackingOffPending,
+            requestedOn: UserDefaults.standard.string(forKey: Keys.pendingDate) ?? SharedDate.todayString(),
+            in: UserDefaults(suiteName: appGroup)
+        )
     }
 
     var hasSelection: Bool {

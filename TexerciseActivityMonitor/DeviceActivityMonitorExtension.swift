@@ -250,6 +250,45 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         print("🌅 Daily reset — earnedPoints=\(earnedPoints), event log cleared, daily limit lockout released")
 
         removeBlocking()
+        applyPendingTrackingChangeIfDue()
+    }
+
+    /// Switches to a tracked-app list (or turns tracking off) that the user
+    /// asked for yesterday after using tracked apps. Done here at midnight so
+    /// yesterday's list doesn't keep counting until the app is next opened —
+    /// that let 3 minutes of the ESPN app count against an espn.com entry
+    /// that had already been removed. The restart re-triggers
+    /// intervalDidStart, which the date check above skips.
+    private func applyPendingTrackingChangeIfDue() {
+        guard let change = PendingTrackingChange.load(from: defaults),
+              change.requestedOn != SharedDate.todayString() else { return }
+
+        let selection = change.selection ?? FamilyActivitySelection()
+        let isEmpty = selection.applicationTokens.isEmpty
+            && selection.categoryTokens.isEmpty
+            && selection.webDomainTokens.isEmpty
+
+        if change.trackingOff || isEmpty {
+            DeviceActivityCenter().stopMonitoring([.daily])
+            if !isEmpty { StoredActivitySelection.save(selection, to: defaults) }
+            PendingTrackingChange.clear(in: defaults)
+            appendDebugLog("EXT_MIDNIGHT tracking stopped as requested yesterday")
+            return
+        }
+
+        StoredActivitySelection.save(selection, to: defaults)
+        do {
+            let minutesPerPenalty = max(1, defaults?.integer(forKey: SharedKeys.minutesPerPenalty) ?? 1)
+            let eventCount = try MonitorStarter.start(selection: selection,
+                                                      minutesPerPenalty: minutesPerPenalty,
+                                                      maxDailyMinutes: HardBlock.limit(in: defaults),
+                                                      base: 0,
+                                                      defaults: defaults)
+            PendingTrackingChange.clear(in: defaults)
+            appendDebugLog("EXT_MIDNIGHT switched to new tracked list apps=\(selection.applicationTokens.count) cats=\(selection.categoryTokens.count) sites=\(selection.webDomainTokens.count) events=\(eventCount)")
+        } catch {
+            appendDebugLog("EXT_MIDNIGHT switch FAILED: \(error.localizedDescription) — the app will apply it when opened")
+        }
     }
 
     override func intervalDidEnd(for activity: DeviceActivityName) {
