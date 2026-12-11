@@ -20,6 +20,20 @@ final class AppBlockingManager: ObservableObject {
     private let appGroup = "group.com.samring.texercise"
     private var lastNetPoints: Int? = nil
 
+    /// False from launch / foreground until today's steps have been re-read.
+    /// While false the app won't apply a points block itself (see update).
+    private(set) var hasFreshActivityData = true
+    private var loggedStaleDeferral = false
+
+    func activityDataMayBeStale() {
+        hasFreshActivityData = false
+        loggedStaleDeferral = false
+    }
+
+    func markActivityDataFresh() {
+        hasFreshActivityData = true
+    }
+
     private let blockingThreshold = 0
     private let warningThreshold = 5
 
@@ -104,6 +118,18 @@ final class AppBlockingManager: ObservableObject {
         let overdraft = Overdraft.active(in: defaults)
         let lockAt = blockingThreshold - overdraft
         let pointsUntilLock = effectivePoints - lockAt
+
+        // On open, points come from steps that may be hours old, so they read
+        // low until HealthKit catches up. Locking on them caused a brief
+        // lock-then-unlock every time the app opened. Wait for fresh data;
+        // blocks the extension applied stay in place regardless.
+        if effectivePoints <= lockAt && !hasFreshActivityData && !isBlocking {
+            if !loggedStaleDeferral {
+                loggedStaleDeferral = true
+                appendDebugLog("MAIN_BLOCK deferred — activity data still loading net=\(effectivePoints)")
+            }
+            return
+        }
 
         if effectivePoints <= lockAt {
             applyRestrictions()

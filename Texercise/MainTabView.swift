@@ -107,6 +107,7 @@ struct MainTabView: View {
             ScreenTimeCategoryStore.shared.applyPendingChangesIfDue()
 
             ScreenTimeConsumer.shared.consume()
+            expectFreshActivityData()
             AppBlockingManager.shared.update(
                 netPoints: netPoints,
                 earnedPoints: earnedPoints,
@@ -126,6 +127,7 @@ struct MainTabView: View {
             ScreenTimeConsumer.shared.consume()
             blockingEventStore.refresh()
             AppBlockingManager.shared.syncFromExtension()
+            expectFreshActivityData()
             AppBlockingManager.shared.update(
                 netPoints: netPoints,
                 earnedPoints: earnedPoints,
@@ -137,6 +139,14 @@ struct MainTabView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             stopScreenTimePollTimer()
+        }
+        .onReceive(healthStore.$stepsLoadedAt.compactMap { $0 }) { _ in
+            // Today's steps have been re-read, so points are trustworthy again.
+            AppBlockingManager.shared.markActivityDataFresh()
+            AppBlockingManager.shared.update(netPoints: netPoints, earnedPoints: earnedPoints, screenTimeMinutesPerPenalty: pointSettings.settings.screenTimeMinutesPerPenalty)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .openCoachInsights)) { _ in
+            selectedTab = 0
         }
         .onReceive(NotificationCenter.default.publisher(for: .quickActionTriggered)) { _ in
             print("🚀 MainTabView: switching to Earn tab")
@@ -181,6 +191,21 @@ struct MainTabView: View {
     }
 
     // MARK: - Goal Notification
+
+    /// Points are computed from today's steps, which can be hours out of date
+    /// when the app opens. Until HealthKit has re-read them (or 8 seconds have
+    /// passed, e.g. if Health access is off), the app won't lock anything on
+    /// its own — that was the lock-then-unlock flicker in the debug log.
+    /// Blocks set by the extension are unaffected.
+    private func expectFreshActivityData() {
+        AppBlockingManager.shared.activityDataMayBeStale()
+        healthStore.loadToday()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            guard !AppBlockingManager.shared.hasFreshActivityData else { return }
+            AppBlockingManager.shared.markActivityDataFresh()
+            AppBlockingManager.shared.update(netPoints: netPoints, earnedPoints: earnedPoints, screenTimeMinutesPerPenalty: pointSettings.settings.screenTimeMinutesPerPenalty)
+        }
+    }
 
     /// Checks the last couple of weeks and, at most weekly, schedules a
     /// note about how tracked screen time is trending, plus an occasional
@@ -228,6 +253,74 @@ enum CoachNotifications {
     static let difficultyID = "coach_difficulty"
 
     private static let lastTrendKey = "coachLastTrendScheduled"
+    private static let messagesKey = "coachMessages"
+    private static let messagesKept = 30
+
+    /// Set when a coaching notification is tapped, so the Insights screen
+    /// opens even if the app was launched by the tap.
+    static let openInsightsKey = "coachOpenInsightsPending"
+
+    // MARK: Saved messages
+    //
+    // Every coaching notification is also kept here, so it can be read again
+    // in the app (Today > Insights) after the notification is gone.
+
+    struct CoachMessage: Codable, Identifiable {
+        let id: UUID
+        let kind: String
+        let title: String
+        let body: String
+        let deliverAt: Date
+    }
+
+    /// Messages whose notification time has passed, newest first.
+    static func deliveredMessages(now: Date = Date()) -> [CoachMessage] {
+        allMessages().filter { $0.deliverAt <= now }.sorted { $0.deliverAt > $1.deliverAt }
+    }
+
+    private static func allMessages() -> [CoachMessage] {
+        guard let data = UserDefaults.standard.data(forKey: messagesKey),
+              let decoded = try? JSONDecoder().decode([CoachMessage].self, from: data) else { return [] }
+        return decoded
+    }
+
+    private static func saveMessage(_ message: CoachMessage) {
+        // A not-yet-delivered message of the same kind is being rescheduled — replace it.
+        var messages = allMessages().filter { !($0.kind == message.kind && $0.deliverAt > Date()) }
+        messages.append(message)
+        messages.sort { $0.deliverAt > $1.deliverAt }
+        if let data = try? JSONEncoder().encode(Array(messages.prefix(messagesKept))) {
+            UserDefaults.standard.set(data, forKey: messagesKey)
+        }
+    }
+
+    // MARK: Weekly numbers (also shown live on the Insights screen)
+
+    struct DayMinutes: Identifiable {
+        let date: Date
+        let minutes: Int
+        var id: Date { date }
+    }
+
+    struct WeeklyTrend {
+        /// The last 7 complete days, oldest first.
+        let lastWeek: [DayMinutes]
+        let lastAverage: Int
+        let previousAverage: Int
+    }
+
+    static func weeklyTrend(screenMinutesOn: (Date) -> Int, now: Date = Date()) -> WeeklyTrend {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        func day(_ offset: Int) -> Date {
+            calendar.date(byAdding: .day, value: -offset, to: today) ?? today
+        }
+        let lastWeek = (1...7).reversed().map { DayMinutes(date: day($0), minutes: screenMinutesOn(day($0))) }
+        let previousTotal = (8...14).map { screenMinutesOn(day($0)) }.reduce(0, +)
+        return WeeklyTrend(lastWeek: lastWeek,
+                           lastAverage: lastWeek.map(\.minutes).reduce(0, +) / 7,
+                           previousAverage: previousTotal / 7)
+    }
     private static let lastDifficultyKey = "coachLastDifficultyScheduled"
     private static let appGroup = "group.com.samring.texercise"
 
@@ -264,13 +357,10 @@ enum CoachNotifications {
               let twoWeeksAgo = calendar.date(byAdding: .day, value: -14, to: today),
               calendar.startOfDay(for: earliest) <= twoWeeksAgo else { return }
 
-        func day(_ offset: Int) -> Date {
-            calendar.date(byAdding: .day, value: -offset, to: today) ?? today
-        }
-        let lastWeek = (1...7).map { day($0) }
-        let previousWeek = (8...14).map { day($0) }
-        let lastAverage = lastWeek.map(screenMinutesOn).reduce(0, +) / 7
-        let previousAverage = previousWeek.map(screenMinutesOn).reduce(0, +) / 7
+        let trend = weeklyTrend(screenMinutesOn: screenMinutesOn)
+        let lastWeek = trend.lastWeek.map(\.date)
+        let lastAverage = trend.lastAverage
+        let previousAverage = trend.previousAverage
 
         // Too little use either way to say anything useful.
         guard max(lastAverage, previousAverage) >= 10 else { return }
@@ -368,6 +458,8 @@ enum CoachNotifications {
             dateMatching: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate),
             repeats: false
         )
+        saveMessage(CoachMessage(id: UUID(), kind: id, title: title, body: body, deliverAt: fireDate))
+
         let center = UNUserNotificationCenter.current()
         center.removePendingNotificationRequests(withIdentifiers: [id])
         center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger)) { error in
@@ -375,6 +467,101 @@ enum CoachNotifications {
                 print("❌ Failed to schedule \(id): \(error.localizedDescription)")
             } else {
                 print("✅ Scheduled \(id) for \(fireDate)")
+            }
+        }
+    }
+}
+
+
+extension Notification.Name {
+    /// Posted when a coaching notification is tapped.
+    static let openCoachInsights = Notification.Name("openCoachInsights")
+}
+
+// MARK: - Insights screen
+
+/// This week's tracked screen time against last week, plus every coaching
+/// message so far — so a notification can be read again after it's gone.
+struct CoachInsightsView: View {
+    let screenMinutesOn: (Date) -> Int
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let trend = CoachNotifications.weeklyTrend(screenMinutesOn: screenMinutesOn)
+        let messages = CoachNotifications.deliveredMessages()
+        let maxMinutes = max(1, trend.lastWeek.map(\.minutes).max() ?? 1)
+
+        NavigationView {
+            List {
+                Section {
+                    HStack {
+                        Text("Last 7 days")
+                        Spacer()
+                        Text("\(trend.lastAverage) min/day").bold()
+                    }
+                    HStack {
+                        Text("Week before")
+                        Spacer()
+                        Text("\(trend.previousAverage) min/day")
+                            .foregroundColor(.secondary)
+                    }
+                    if trend.previousAverage > 0 {
+                        let change = trend.lastAverage - trend.previousAverage
+                        Text(change == 0 ? "Same as the week before"
+                             : change < 0 ? "Down \(-change) min a day 📉"
+                             : "Up \(change) min a day")
+                            .font(.subheadline)
+                            .foregroundColor(change <= 0 ? .green : .orange)
+                    }
+
+                    ForEach(trend.lastWeek) { day in
+                        HStack(spacing: 8) {
+                            Text(day.date.formatted(.dateTime.weekday(.abbreviated)))
+                                .frame(width: 36, alignment: .leading)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                            GeometryReader { geo in
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Color.blue.opacity(0.7))
+                                    .frame(width: max(2, geo.size.width * CGFloat(day.minutes) / CGFloat(maxMinutes)))
+                            }
+                            .frame(height: 10)
+                            Text("\(day.minutes) min")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .frame(width: 56, alignment: .trailing)
+                        }
+                    }
+                } header: {
+                    Text("Tracked screen time")
+                } footer: {
+                    Text("Averages over the last 7 full days, not counting today.")
+                }
+
+                Section("Messages") {
+                    if messages.isEmpty {
+                        Text("Your weekly updates and challenge suggestions will appear here.")
+                            .foregroundColor(.secondary)
+                    } else {
+                        ForEach(messages) { message in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(message.title).font(.headline)
+                                Text(message.body).font(.subheadline)
+                                Text(message.deliverAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Insights")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
             }
         }
     }

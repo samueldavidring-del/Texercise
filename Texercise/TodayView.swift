@@ -20,6 +20,8 @@ struct TodayView: View {
     @State private var showingExerciseOptions = false
     @State private var showingAddWorkout = false
     @State private var showingAddScreenTime = false
+    @State private var showingInsights = false
+    @AppStorage("coachDismissedMessageID") private var dismissedCoachMessageID = ""
     
     private var todayPoints: Int {
         let workouts = healthStore.workouts(on: Date())
@@ -34,6 +36,59 @@ struct TodayView: View {
         )
     }
     
+    // MARK: - Coaching messages
+
+    private func openInsightsIfRequested() {
+        guard UserDefaults.standard.bool(forKey: CoachNotifications.openInsightsKey) else { return }
+        UserDefaults.standard.set(false, forKey: CoachNotifications.openInsightsKey)
+        showingInsights = true
+    }
+
+    /// The newest coaching message from the last 7 days, until dismissed.
+    @ViewBuilder
+    private var latestCoachMessageCard: some View {
+        if let message = CoachNotifications.deliveredMessages().first,
+           message.deliverAt > Date().addingTimeInterval(-7 * 24 * 3600),
+           message.id.uuidString != dismissedCoachMessageID {
+            Button {
+                showingInsights = true
+            } label: {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "lightbulb.fill")
+                        .foregroundColor(.yellow)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(message.title)
+                            .font(.subheadline.bold())
+                            .foregroundColor(.primary)
+                        Text(message.body)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                        Text("See insights")
+                            .font(.caption.bold())
+                            .foregroundColor(.accentColor)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        dismissedCoachMessageID = message.id.uuidString
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding()
+                .background(Color(.secondarySystemBackground))
+                .cornerRadius(12)
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+    }
+
     // MARK: - Screen time left
     //
     // Testers found net points hard to translate into "how long can I keep
@@ -291,6 +346,8 @@ struct TodayView: View {
                             .multilineTextAlignment(.center)
                             .padding(.horizontal)
                             .padding(.bottom, 8)
+
+                        latestCoachMessageCard
                         
                         // Legend (only show enabled goals)
                         HStack(spacing: 20) {
@@ -612,6 +669,14 @@ struct TodayView: View {
             }
             .navigationTitle("Today")
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showingInsights = true
+                    } label: {
+                        Image(systemName: "chart.line.uptrend.xyaxis")
+                    }
+                    .accessibilityLabel("Insights")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingSettings = true
@@ -622,6 +687,13 @@ struct TodayView: View {
             }
             .onAppear {
                 checkAndCancelNotification()
+                openInsightsIfRequested()
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .openCoachInsights)) { _ in
+                openInsightsIfRequested()
+            }
+            .sheet(isPresented: $showingInsights) {
+                CoachInsightsView(screenMinutesOn: { screenTimeStore.totalMinutes(on: $0) })
             }
             .onChange(of: todayPoints) {
                 checkAndCancelNotification()

@@ -7,6 +7,9 @@ final class HealthStore: ObservableObject {
     
     @Published var isAuthorized = false
     @Published var stepsToday = 0
+    /// Set each time today's steps have been (re)read from HealthKit, even if
+    /// the number didn't change — lets the app know its points are current.
+    @Published var stepsLoadedAt: Date?
     @Published var distanceTodayMiles: Double = 0.0
     @Published var recentWorkouts: [WorkoutSummary] = []
     @Published var allWorkouts: [WorkoutSummary] = []
@@ -122,11 +125,15 @@ final class HealthStore: ObservableObject {
         let query = HKStatisticsQuery(quantityType: stepType, quantitySamplePredicate: predicate, options: .cumulativeSum) { _, result, error in
             if let error = error {
                 print("❌ Error loading steps today: \(error.localizedDescription)")
+                // No data today is also reported as an error; either way the
+                // read is done, so don't hold up blocking decisions.
+                DispatchQueue.main.async { self.stepsLoadedAt = Date() }
                 return
             }
             let steps = Int(result?.sumQuantity()?.doubleValue(for: .count()) ?? 0)
             DispatchQueue.main.async {
                 self.stepsToday = steps
+                self.stepsLoadedAt = Date()
                 self.historicalSteps[calendar.startOfDay(for: now)] = steps
                 print("📊 Steps today: \(steps)")
             }

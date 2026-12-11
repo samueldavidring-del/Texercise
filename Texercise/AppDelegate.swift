@@ -41,6 +41,14 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        // Coaching notifications open the Insights screen, where the full
+        // message (and the week's numbers) can be read again.
+        if response.notification.request.identifier.hasPrefix("coach_") {
+            UserDefaults.standard.set(true, forKey: CoachNotifications.openInsightsKey)
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .openCoachInsights, object: nil)
+            }
+        }
         completionHandler()
     }
     
