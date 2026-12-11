@@ -111,19 +111,19 @@ final class AppBlockingManager: ObservableObject {
 
         isHardBlocked = false
 
-        // Overdraft lets points go below zero before locking. Apps lock when
-        // points reach -overdraft — "at or below", matching the extension.
-        // (This used to be "below 0" here but "at or below 0" in the
-        // extension, so at exactly 0 the app lifted the extension's block.)
+        // Apps lock once points and today's remaining overdraft are both used
+        // up — the same rule as the extension. The overdraft is a daily
+        // allowance (see Overdraft): borrowing uses it up and earning points
+        // back doesn't refill it until midnight.
         let overdraft = Overdraft.active(in: defaults)
-        let lockAt = blockingThreshold - overdraft
-        let pointsUntilLock = effectivePoints - lockAt
+        let pointsUntilLock = Overdraft.pointsUntilLock(netPoints: effectivePoints, in: defaults)
+        let outOfPoints = pointsUntilLock <= blockingThreshold
 
         // On open, points come from steps that may be hours old, so they read
         // low until HealthKit catches up. Locking on them caused a brief
         // lock-then-unlock every time the app opened. Wait for fresh data;
         // blocks the extension applied stay in place regardless.
-        if effectivePoints <= lockAt && !hasFreshActivityData && !isBlocking {
+        if outOfPoints && !hasFreshActivityData && !isBlocking {
             if !loggedStaleDeferral {
                 loggedStaleDeferral = true
                 appendDebugLog("MAIN_BLOCK deferred — activity data still loading net=\(effectivePoints)")
@@ -131,20 +131,21 @@ final class AppBlockingManager: ObservableObject {
             return
         }
 
-        if effectivePoints <= lockAt {
+        if outOfPoints {
             applyRestrictions()
             NotificationScheduler.cancelScreenTimeWarning()
             NotificationScheduler.cancelBlockingWarning()
 
         } else if pointsUntilLock <= warningThreshold {
-            removeRestrictions(reason: "warning zone net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints) overdraft=\(overdraft)")
-            if let last = lastNetPoints, last - lockAt > warningThreshold {
+            removeRestrictions(reason: "warning zone net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints) overdraft=\(overdraft) used=\(Overdraft.usedToday(in: defaults))")
+            if let last = lastNetPoints,
+               Overdraft.pointsUntilLock(netPoints: last, in: defaults) > warningThreshold {
                 print("⚠️ Crossed into warning zone — firing warning notification")
                 NotificationScheduler.scheduleScreenTimeWarning(minutesLeft: pointsUntilLock)
             }
 
         } else {
-            removeRestrictions(reason: "above warning net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints) overdraft=\(overdraft)")
+            removeRestrictions(reason: "above warning net=\(netPoints) floor=\(floorPoints) earned=\(earnedPoints) overdraft=\(overdraft) used=\(Overdraft.usedToday(in: defaults))")
             NotificationScheduler.cancelBlockingWarning()
             NotificationScheduler.cancelScreenTimeWarning()
         }

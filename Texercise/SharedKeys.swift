@@ -41,6 +41,10 @@ enum SharedKeys {
     /// A raised overdraft waiting to take effect, and the day it starts.
     static let overdraftPending     = "sharedOverdraftPending"
     static let overdraftPendingDate = "sharedOverdraftPendingDate"
+    /// Overdraft points spent today, and the day they were counted. The
+    /// overdraft is a daily allowance: earning points back doesn't refill it.
+    static let overdraftUsed        = "sharedOverdraftUsed"
+    static let overdraftUsedDate    = "sharedOverdraftUsedDate"
 
     // MARK: - Daily history for coaching notifications
     /// JSON of [yyyy-MM-dd: DailyRecord.Day], last ~60 days.
@@ -141,6 +145,39 @@ enum Overdraft {
         guard let defaults else { return 0 }
         promoteIfDue(in: defaults)
         return clamp(defaults.integer(forKey: SharedKeys.overdraftActive))
+    }
+
+    // MARK: Daily allowance
+    //
+    // The overdraft is used up as you spend time below zero, and earning
+    // points back doesn't refill it — it resets at midnight. So with a
+    // 5-point overdraft, borrowing 3 in the morning leaves 2 for the rest of
+    // the day, however many points you earn in between.
+
+    /// Overdraft points spent so far today.
+    static func usedToday(in defaults: UserDefaults?) -> Int {
+        guard defaults?.string(forKey: SharedKeys.overdraftUsedDate) == SharedDate.todayString() else { return 0 }
+        return max(0, defaults?.integer(forKey: SharedKeys.overdraftUsed) ?? 0)
+    }
+
+    /// Called by the extension for each counted minute that left points below zero.
+    static func recordUse(_ points: Int, in defaults: UserDefaults?) {
+        guard points > 0 else { return }
+        defaults?.set(usedToday(in: defaults) + points, forKey: SharedKeys.overdraftUsed)
+        defaults?.set(SharedDate.todayString(), forKey: SharedKeys.overdraftUsedDate)
+    }
+
+    /// Overdraft still available today. Being below zero right now always
+    /// counts as used, even if a minute wasn't recorded.
+    static func remainingToday(netPoints: Int, in defaults: UserDefaults?) -> Int {
+        let used = max(usedToday(in: defaults), max(0, -netPoints))
+        return max(0, active(in: defaults) - used)
+    }
+
+    /// How many more points can be spent before apps lock: what's left above
+    /// zero plus what's left of today's overdraft. Apps lock at 0.
+    static func pointsUntilLock(netPoints: Int, in defaults: UserDefaults?) -> Int {
+        max(0, netPoints) + remainingToday(netPoints: netPoints, in: defaults)
     }
 
     /// A raise waiting for tomorrow, if there is one.

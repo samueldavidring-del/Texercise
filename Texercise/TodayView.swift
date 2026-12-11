@@ -106,9 +106,16 @@ struct TodayView: View {
         max(0, -todayPoints)
     }
 
-    /// Minutes of tracked app time your net points (plus any overdraft) pay for.
+    /// Overdraft still available today. It's a daily allowance: what's been
+    /// borrowed stays used even after earning points back.
+    private var overdraftLeftToday: Int {
+        Overdraft.remainingToday(netPoints: todayPoints,
+                                 in: UserDefaults(suiteName: "group.com.samring.texercise"))
+    }
+
+    /// Minutes of tracked app time your net points (plus any overdraft left) pay for.
     private var minutesLeftFromPoints: Int {
-        max(0, todayPoints + overdraftToday) * max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
+        (max(0, todayPoints) + overdraftLeftToday) * max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
     }
 
     /// Minutes left under the hard daily limit, or nil when no limit is set.
@@ -176,13 +183,15 @@ struct TodayView: View {
         if isDailyLimitReached {
             return "Daily limit reached"
         } else if screenTimeMinutesLeft == 0 {
-            return overdraftToday > 0
-                ? "Overdraft used up · earn more to unlock"
+            return overdraftToday > 0 && todayPoints <= 0
+                ? "Overdraft used up for today · earn more to unlock"
                 : "Apps locked · earn more"
         } else if isLimitedByDailyLimit {
             return "Screen time left · capped by your daily limit"
         } else if pointsBorrowed > 0 {
-            return "Borrowing \(pointsBorrowed) of \(overdraftToday) overdraft points"
+            return "Borrowing · \(overdraftLeftToday) of \(overdraftToday) overdraft points left today"
+        } else if overdraftToday > 0 && overdraftLeftToday < overdraftToday {
+            return "Screen time left · \(overdraftLeftToday) of \(overdraftToday) overdraft points left today"
         } else {
             return "Screen time left"
         }
@@ -194,7 +203,12 @@ struct TodayView: View {
         let minutesPerPoint = max(1, pointSettings.settings.screenTimeMinutesPerPenalty)
         var points = "\(todayPoints) net point\(abs(todayPoints) == 1 ? "" : "s")"
         if overdraftToday > 0 {
-            points += " + \(overdraftToday) overdraft"
+            if todayPoints < 0 {
+                // Below zero: only the overdraft that's left counts.
+                points += " · \(overdraftLeftToday) overdraft left"
+            } else {
+                points += " + \(overdraftLeftToday) overdraft left"
+            }
         }
         var math = overdraftToday > 0 || minutesPerPoint > 1
             ? (minutesPerPoint > 1 ? "(\(points)) × \(minutesPerPoint) min" : points)

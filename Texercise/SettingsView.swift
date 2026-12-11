@@ -264,7 +264,7 @@ struct OverdraftSection: View {
             if let pending = Overdraft.pending(in: defaults) {
                 Text("You've already used tracked apps today, so borrowing up to \(pending) points starts tomorrow. Today you can borrow up to \(active).")
             } else if active > 0 {
-                Text("Your apps keep working until you're \(active) points below zero. Earn them back with steps, workouts and exercises.")
+                Text("Each day you can borrow up to \(active) points below zero before your apps lock. Once used, borrowed points don't come back when you earn more — the allowance resets at midnight.")
             } else {
                 Text("Apps lock as soon as you run out of points. Turn this on to borrow time — for example a morning game before you've exercised — and earn it back later.")
             }

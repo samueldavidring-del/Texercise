@@ -132,12 +132,18 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
             return
         }
 
-        // Apps lock when points reach -overdraft (0 when no overdraft is set).
-        let overdraft = Overdraft.active(in: defaults)
-        let lockAt = -overdraft
+        // A minute spent below zero uses up overdraft for the rest of the
+        // day, even if points are earned back later.
+        if newPoints < 0 {
+            Overdraft.recordUse(1, in: defaults)
+        }
 
-        if newPoints <= lockAt {
-            print("🔴 Points at or below \(lockAt) (overdraft \(overdraft)) — blocking")
+        // Apps lock once points and today's remaining overdraft are both gone.
+        let overdraft = Overdraft.active(in: defaults)
+        let untilLock = Overdraft.pointsUntilLock(netPoints: newPoints, in: defaults)
+
+        if untilLock <= 0 {
+            print("🔴 Out of points and overdraft (overdraft \(overdraft), used \(Overdraft.usedToday(in: defaults))) — blocking")
             NotificationScheduler.cancelScreenTimeWarning()
             let wasBlocking = defaults?.bool(forKey: SharedKeys.isBlocking) ?? false
             applyBlocking()
@@ -150,7 +156,7 @@ class DeviceActivityMonitorExtension: DeviceActivityMonitor {
         } else {
             let earnedPoints = defaults?.integer(forKey: SharedKeys.earnedPoints) ?? 0
             let accuratePoints = earnedPoints > 0 ? earnedPoints - totalEventsToday : newPoints
-            let pointsUntilLock = accuratePoints - lockAt
+            let pointsUntilLock = Overdraft.pointsUntilLock(netPoints: accuratePoints, in: defaults)
             let previousPointsUntilLock = pointsUntilLock + 1
             if pointsUntilLock <= 5 && pointsUntilLock > 0 && previousPointsUntilLock > 5 {
                 print("⏳ Crossed into warning zone — \(pointsUntilLock) pts until lock")
