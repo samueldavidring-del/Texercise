@@ -85,7 +85,7 @@ struct ScreenTimePickerView: View {
                             Text("You've already used tracked apps today, so this change starts tomorrow. Until then, the apps below are still tracked and can still lock. Adding apps always applies straight away.")
                                 .foregroundColor(.orange)
                         } else {
-                            Text("Select which apps, categories and websites count against your screen time points. Websites are tracked in Safari.")
+                            Text("Select which apps, categories and websites count against your screen time points. A website counts in Safari and anywhere else its pages appear — for example, adding espn.com also counts time in the ESPN app.")
                         }
                     }
                     
