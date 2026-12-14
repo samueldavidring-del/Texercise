@@ -56,6 +56,8 @@ final class PoseRepCounter {
     /// Highest nose-to-wrist height since the last rep — the top of this
     /// rep — used to judge depth relative to the person's own range.
     private var pushupCyclePeak: Double = 0
+    /// Lowest shoulder-above-wrist height this rep, for the log.
+    private var pushupCycleShoulderMin: Double = .greatestFiniteMagnitude
     private var lastPushupCountTime: Date?
     private let pushupDebounceDuration: TimeInterval = 0.4
     
@@ -112,15 +114,15 @@ final class PoseRepCounter {
         return repCount
     }
     
-    /// Depth needed to count, from this rep's top position. Push-up bars or
-    /// handles raise the wrists, so the nose can't drop as far below them —
-    /// a friend's reps on bars bottomed at 0.11–0.12 against a fixed 0.10
-    /// cut-off and only 2 of 10 counted. Counting a rep once the nose has
-    /// come down 55% of the way from the top to the wrists fits both: a
-    /// 0.30 top needs under 0.135. Never stricter than the old 0.10, never
-    /// looser than 0.15.
+    /// Depth needed to count, from this rep's top position. Bars, handles or
+    /// dumbbells raise the wrists, so the nose can't drop as far below them.
+    /// Logged reps on a bar/dumbbells bottomed at 0.12–0.15 from tops of
+    /// 0.26–0.33, so a rep now counts once the nose has come down 45% of the
+    /// way from the top to the wrists: a 0.30 top needs under 0.165. Floor
+    /// reps (bottoms 0.02–0.10) are well inside that. Never stricter than the
+    /// old 0.10, never looser than 0.18.
     static func pushupDownThreshold(peak: Double) -> Double {
-        min(0.15, max(PushupDetector.downThreshold, peak * 0.45))
+        min(0.18, max(PushupDetector.downThreshold, peak * 0.55))
     }
 
     private func processPushup(observation: VNHumanBodyPoseObservation) -> Int {
@@ -138,6 +140,9 @@ final class PoseRepCounter {
         if !pushupIsDown {
             pushupCyclePeak = max(pushupCyclePeak, diff)
             pushupCycleMin = min(pushupCycleMin, diff)
+            if let shoulder = PushupDetector.lastShoulderToWrist {
+                pushupCycleShoulderMin = min(pushupCycleShoulderMin, shoulder)
+            }
 
             let now = Date()
             let canCount = lastPushupCountTime == nil || now.timeIntervalSince(lastPushupCountTime!) > pushupDebounceDuration
@@ -147,12 +152,14 @@ final class PoseRepCounter {
                 pushupIsDown = true
                 lastPushupCountTime = now
                 AudioServicesPlaySystemSound(1520)
-                logSitup("PUSHUP rep=\(repCount) noseToWrist=\(String(format: "%.2f", diff)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold))")
+                logSitup("PUSHUP rep=\(repCount) noseToWrist=\(String(format: "%.2f", diff)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold)) shoulder=\(String(format: "%.2f", pushupCycleShoulderMin))")
+                pushupCycleShoulderMin = .greatestFiniteMagnitude
             } else if diff > upThreshold && pushupCycleMin < upThreshold - 0.02 {
                 // Went part-way down and came back up without counting. Log
                 // how close it came so the depth rule can be tuned.
-                logSitup("PUSHUP near-miss minNoseToWrist=\(String(format: "%.2f", pushupCycleMin)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold))")
+                logSitup("PUSHUP near-miss minNoseToWrist=\(String(format: "%.2f", pushupCycleMin)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold)) shoulder=\(String(format: "%.2f", pushupCycleShoulderMin))")
                 pushupCycleMin = .greatestFiniteMagnitude
+                pushupCycleShoulderMin = .greatestFiniteMagnitude
                 pushupCyclePeak = diff
             }
         } else if diff > upThreshold {

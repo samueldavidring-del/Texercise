@@ -28,6 +28,12 @@ struct PushupDetector {
 
     /// Nose height above the wrists (normalised, + = nose higher), or nil
     /// when this frame doesn't show a head-on push-up position.
+    /// Shoulder height above the wrists in the last frame measure() accepted.
+    /// Logged alongside each rep to see whether it tells full-depth reps on
+    /// bars/dumbbells apart from shallow floor reps better than the nose does.
+    /// Only touched from the camera queue.
+    private(set) static var lastShoulderToWrist: Double?
+
     static func measure(observation: VNHumanBodyPoseObservation) -> Double? {
         guard let points = try? observation.recognizedPoints(.all) else { return nil }
         
@@ -57,6 +63,8 @@ struct PushupDetector {
         // 3. Wrists must be in the lower portion of the frame (rules out arms raised while standing)
         guard wristCenterY < 0.65 else { return nil }
         
+        lastShoulderToWrist = shoulderWristDiff
+
         // 4. Down = nose at or below wrist level (diff < downThreshold)
         //    Up   = nose clearly above wrists
         return noseY - wristCenterY
