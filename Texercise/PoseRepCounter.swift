@@ -53,6 +53,9 @@ final class PoseRepCounter {
     static let pushupUpThreshold: Double = 0.14
     private var pushupIsDown = false
     private var pushupCycleMin: Double = .greatestFiniteMagnitude
+    /// Highest nose-to-wrist height since the last rep — the top of this
+    /// rep — used to judge depth relative to the person's own range.
+    private var pushupCyclePeak: Double = 0
     private var lastPushupCountTime: Date?
     private let pushupDebounceDuration: TimeInterval = 0.4
     
@@ -73,6 +76,7 @@ final class PoseRepCounter {
         situpMissingFrames = 0
         pushupIsDown = false
         pushupCycleMin = .greatestFiniteMagnitude
+        pushupCyclePeak = 0
         lastPushupCountTime = nil
         consecutiveValidFrames = 0
         consecutiveInvalidFrames = 0
@@ -108,6 +112,17 @@ final class PoseRepCounter {
         return repCount
     }
     
+    /// Depth needed to count, from this rep's top position. Push-up bars or
+    /// handles raise the wrists, so the nose can't drop as far below them —
+    /// a friend's reps on bars bottomed at 0.11–0.12 against a fixed 0.10
+    /// cut-off and only 2 of 10 counted. Counting a rep once the nose has
+    /// come down 55% of the way from the top to the wrists fits both: a
+    /// 0.30 top needs under 0.135. Never stricter than the old 0.10, never
+    /// looser than 0.15.
+    static func pushupDownThreshold(peak: Double) -> Double {
+        min(0.15, max(PushupDetector.downThreshold, peak * 0.45))
+    }
+
     private func processPushup(observation: VNHumanBodyPoseObservation) -> Int {
         // A frame that can't be read keeps the current state. Before, it
         // counted as "up", so at speed the brief bottom of a rep — when your
@@ -116,29 +131,34 @@ final class PoseRepCounter {
             return repCount
         }
 
+        let downThreshold = Self.pushupDownThreshold(peak: pushupCyclePeak)
+        // Back at the top: clearly above where this rep counted.
+        let upThreshold = max(Self.pushupUpThreshold, downThreshold + 0.05)
+
         if !pushupIsDown {
+            pushupCyclePeak = max(pushupCyclePeak, diff)
             pushupCycleMin = min(pushupCycleMin, diff)
 
             let now = Date()
             let canCount = lastPushupCountTime == nil || now.timeIntervalSince(lastPushupCountTime!) > pushupDebounceDuration
 
-            if diff < PushupDetector.downThreshold && canCount {
+            if diff < downThreshold && canCount {
                 repCount += 1
                 pushupIsDown = true
                 lastPushupCountTime = now
                 AudioServicesPlaySystemSound(1520)
-                logSitup("PUSHUP rep=\(repCount) noseToWrist=\(String(format: "%.2f", diff))")
-            } else if diff > Self.pushupUpThreshold {
-                // Back at the top without counting. If they went part-way
-                // down, log how close they came so thresholds can be tuned.
-                if pushupCycleMin < Self.pushupUpThreshold - 0.02 {
-                    logSitup("PUSHUP near-miss minNoseToWrist=\(String(format: "%.2f", pushupCycleMin)) needed<\(String(format: "%.2f", PushupDetector.downThreshold))")
-                }
+                logSitup("PUSHUP rep=\(repCount) noseToWrist=\(String(format: "%.2f", diff)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold))")
+            } else if diff > upThreshold && pushupCycleMin < upThreshold - 0.02 {
+                // Went part-way down and came back up without counting. Log
+                // how close it came so the depth rule can be tuned.
+                logSitup("PUSHUP near-miss minNoseToWrist=\(String(format: "%.2f", pushupCycleMin)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold))")
                 pushupCycleMin = .greatestFiniteMagnitude
+                pushupCyclePeak = diff
             }
-        } else if diff > Self.pushupUpThreshold {
+        } else if diff > upThreshold {
             pushupIsDown = false
             pushupCycleMin = .greatestFiniteMagnitude
+            pushupCyclePeak = diff
         }
 
         return repCount
