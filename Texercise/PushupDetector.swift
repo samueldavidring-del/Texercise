@@ -34,20 +34,30 @@ struct PushupDetector {
     /// Only touched from the camera queue.
     private(set) static var lastShoulderToWrist: Double?
 
+    /// Why the last frame was rejected (nil when it was accepted), for the
+    /// debug log. Only touched from the camera queue.
+    private(set) static var lastRejectReason: String?
+
     static func measure(observation: VNHumanBodyPoseObservation) -> Double? {
-        guard let points = try? observation.recognizedPoints(.all) else { return nil }
+        lastRejectReason = nil
+        guard let points = try? observation.recognizedPoints(.all) else {
+            lastRejectReason = "no points"
+            return nil
+        }
         
         guard let leftShoulder  = getPoint(points, .leftShoulder,  minConfidence: minConfidence),
               let rightShoulder = getPoint(points, .rightShoulder, minConfidence: minConfidence),
               let leftWrist     = getPoint(points, .leftWrist,     minConfidence: minConfidence),
               let rightWrist    = getPoint(points, .rightWrist,    minConfidence: minConfidence),
               let nose          = getPoint(points, .nose,          minConfidence: minConfidence) else {
+            lastRejectReason = "joint not visible"
             return nil
         }
         
         // 1. Shoulders must be wide — confirms head-on view
         let shoulderWidth = abs(Double(leftShoulder.x) - Double(rightShoulder.x))
         guard shoulderWidth > 0.30 else {
+            lastRejectReason = "shoulders too narrow (\(String(format: "%.2f", shoulderWidth)))"
             return nil
         }
         
@@ -57,11 +67,21 @@ struct PushupDetector {
         
         // 2. Wrists must be close to shoulder height — confirms body is horizontal.
         // If shoulders are much higher than wrists, user is upright (not in pushup).
+        // Was 0.25, but with arms straight on a bar or dumbbells the top of a
+        // rep can exceed that, so the top was never seen and the next rep
+        // couldn't count. Standing up is still ruled out by the nose, which
+        // can't get near wrist level.
         let shoulderWristDiff = shoulderCenterY - wristCenterY
-        guard shoulderWristDiff < 0.25 else { return nil }
+        guard shoulderWristDiff < 0.35 else {
+            lastRejectReason = "shoulders far above wrists (\(String(format: "%.2f", shoulderWristDiff)))"
+            return nil
+        }
         
         // 3. Wrists must be in the lower portion of the frame (rules out arms raised while standing)
-        guard wristCenterY < 0.65 else { return nil }
+        guard wristCenterY < 0.65 else {
+            lastRejectReason = "wrists high in frame (\(String(format: "%.2f", wristCenterY)))"
+            return nil
+        }
         
         lastShoulderToWrist = shoulderWristDiff
 

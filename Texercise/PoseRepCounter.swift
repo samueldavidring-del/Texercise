@@ -58,6 +58,15 @@ final class PoseRepCounter {
     private var pushupCyclePeak: Double = 0
     /// Lowest shoulder-above-wrist height this rep, for the log.
     private var pushupCycleShoulderMin: Double = .greatestFiniteMagnitude
+    /// Lowest point since the last rep counted, and the highest since —
+    /// used to re-arm on a clear rise from the actual bottom.
+    private var pushupDownMin: Double = .greatestFiniteMagnitude
+    private var pushupDownMax: Double = 0
+    private var pushupDownSince: Date?
+    private var pushupLoggedStuck = false
+    /// Consecutive unreadable frames, and why, for the debug log.
+    private var pushupRejectedFrames = 0
+    private var pushupRejectReasons: [String: Int] = [:]
     private var lastPushupCountTime: Date?
     private let pushupDebounceDuration: TimeInterval = 0.4
     
@@ -79,6 +88,12 @@ final class PoseRepCounter {
         pushupIsDown = false
         pushupCycleMin = .greatestFiniteMagnitude
         pushupCyclePeak = 0
+        pushupDownMin = .greatestFiniteMagnitude
+        pushupDownMax = 0
+        pushupDownSince = nil
+        pushupLoggedStuck = false
+        pushupRejectedFrames = 0
+        pushupRejectReasons = [:]
         lastPushupCountTime = nil
         consecutiveValidFrames = 0
         consecutiveInvalidFrames = 0
@@ -130,12 +145,28 @@ final class PoseRepCounter {
         // counted as "up", so at speed the brief bottom of a rep — when your
         // face is close and detection dips — often never registered.
         guard let diff = PushupDetector.measure(observation: observation) else {
+            // Log long stretches of unreadable frames (~2s at 30fps) with the
+            // reasons, so reps that leave no trace can be explained.
+            pushupRejectedFrames += 1
+            let reason = PushupDetector.lastRejectReason ?? "unknown"
+            let key = reason.components(separatedBy: " (").first ?? reason
+            pushupRejectReasons[key, default: 0] += 1
+            if pushupRejectedFrames == 60 {
+                let summary = pushupRejectReasons.sorted { $0.value > $1.value }
+                    .map { "\($0.key) ×\($0.value)" }.joined(separator: ", ")
+                logSitup("PUSHUP unreadable ~2s — \(summary); last: \(reason)")
+            }
             return repCount
         }
+        pushupRejectedFrames = 0
+        pushupRejectReasons = [:]
 
         let downThreshold = Self.pushupDownThreshold(peak: pushupCyclePeak)
         // Back at the top: clearly above where this rep counted.
         let upThreshold = max(Self.pushupUpThreshold, downThreshold + 0.05)
+        // After a rep, also accept a clear 0.08 rise from the actual bottom,
+        // so a lower top later in a set (tired arms) can still re-arm.
+        let rearmThreshold = max(downThreshold + 0.02, min(upThreshold, pushupDownMin + 0.08))
 
         if !pushupIsDown {
             pushupCyclePeak = max(pushupCyclePeak, diff)
@@ -151,6 +182,10 @@ final class PoseRepCounter {
                 repCount += 1
                 pushupIsDown = true
                 lastPushupCountTime = now
+                pushupDownMin = diff
+                pushupDownMax = diff
+                pushupDownSince = now
+                pushupLoggedStuck = false
                 AudioServicesPlaySystemSound(1520)
                 logSitup("PUSHUP rep=\(repCount) noseToWrist=\(String(format: "%.2f", diff)) top=\(String(format: "%.2f", pushupCyclePeak)) needed<\(String(format: "%.2f", downThreshold)) shoulder=\(String(format: "%.2f", pushupCycleShoulderMin))")
                 pushupCycleShoulderMin = .greatestFiniteMagnitude
@@ -162,10 +197,18 @@ final class PoseRepCounter {
                 pushupCycleShoulderMin = .greatestFiniteMagnitude
                 pushupCyclePeak = diff
             }
-        } else if diff > upThreshold {
-            pushupIsDown = false
-            pushupCycleMin = .greatestFiniteMagnitude
-            pushupCyclePeak = diff
+        } else {
+            pushupDownMin = min(pushupDownMin, diff)
+            pushupDownMax = max(pushupDownMax, diff)
+            if diff > rearmThreshold {
+                pushupIsDown = false
+                pushupCycleMin = .greatestFiniteMagnitude
+                pushupCyclePeak = diff
+            } else if !pushupLoggedStuck, let since = pushupDownSince, Date().timeIntervalSince(since) > 4 {
+                // Still waiting to see the top of the last rep.
+                pushupLoggedStuck = true
+                logSitup("PUSHUP waiting for top >4s — highest since rep=\(String(format: "%.2f", pushupDownMax)) needed>\(String(format: "%.2f", rearmThreshold))")
+            }
         }
 
         return repCount
