@@ -37,7 +37,10 @@ final class PoseRepCounter {
     /// Was 145 — on a quick rep the flat position is only on screen briefly,
     /// and one missed re-arm cost the next rep (a 7s gap in the log).
     static let situpDownAngle: Double = 135
-    private var situpIsUp = false
+    /// Starts as if a rep was just counted, so the first rep needs you to
+    /// lie back first. Before, sitting up to get into position (or the
+    /// orientation switch at the start) counted a rep straight away.
+    private var situpIsUp = true
     private var situpCycleMinAngle: Double = 180
     /// Highest angle seen since the last count, to log a missed re-arm.
     private var situpCycleMaxAngle: Double = 0
@@ -81,7 +84,7 @@ final class PoseRepCounter {
         lastLungeDetection = false
         lastLungeCountTime = nil
         lastCrunchCountTime = nil
-        situpIsUp = false
+        situpIsUp = true
         situpCycleMinAngle = 180
         situpCycleMaxAngle = 0
         situpMissingFrames = 0

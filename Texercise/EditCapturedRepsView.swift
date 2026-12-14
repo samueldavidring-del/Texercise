@@ -4,16 +4,21 @@ struct EditCapturedRepsView: View {
     let exerciseType: String
     let capturedCount: Int
     let initialReps: Int
+    /// Optional explanation shown under the header, e.g. when a likely
+    /// false rep was left out of the count.
+    let note: String?
     let onSave: (Int) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var editedCount: Int
 
-    init(exerciseType: String, capturedCount: Int, initialReps: Int, onSave: @escaping (Int) -> Void) {
+    init(exerciseType: String, capturedCount: Int, initialReps: Int, note: String? = nil,
+         onSave: @escaping (Int) -> Void) {
         self.exerciseType = exerciseType
         self.capturedCount = capturedCount
         self.initialReps = initialReps
+        self.note = note
         self.onSave = onSave
         _editedCount = State(initialValue: initialReps + capturedCount)
     }
@@ -96,6 +101,12 @@ struct EditCapturedRepsView: View {
                 Text("Nothing detected — adjust below")
                     .font(.subheadline)
                     .foregroundColor(.secondary)
+            }
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .foregroundColor(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .multilineTextAlignment(.center)

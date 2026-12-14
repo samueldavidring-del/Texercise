@@ -10,6 +10,9 @@ struct LiveRepCaptureView: View {
     @State private var capturedReps: Int = 0
     @State private var currentPose: PoseFrame?
     @State private var showingEditScreen = false
+    /// When each rep was counted, to spot a trailing false rep.
+    @State private var repTimes: [Date] = []
+    @State private var leftOutTrailingRep = false
     @State private var showingGuide = true
     @State private var isLandscape = false
     @State private var plankFeedback: PlankFormFeedback = .notDetected
@@ -21,6 +24,21 @@ struct LiveRepCaptureView: View {
     }
     
     private var isPlank: Bool { false } // Plank now uses PlankTimerView
+
+    /// Sitting up to reach the phone and tap Done looks exactly like a
+    /// sit-up, so it was counted as one extra rep. If the last rep came well
+    /// off the set's rhythm (over 1.6× the usual gap and 1.5s longer) just
+    /// before Done, leave it out — the review screen says so and it can be
+    /// added back with +1.
+    private var lastRepLooksLikeGettingUp: Bool {
+        guard requiresLandscape, repTimes.count >= 4, let last = repTimes.last,
+              Date().timeIntervalSince(last) < 6 else { return false }
+        let gaps = zip(repTimes.dropFirst(), repTimes).map { $0.timeIntervalSince($1) }
+        let earlier = gaps.dropLast().sorted()
+        guard !earlier.isEmpty, let lastGap = gaps.last else { return false }
+        let typical = earlier[earlier.count / 2]
+        return lastGap > max(typical * 1.6, typical + 1.5)
+    }
     
     private var unitText: String {
         isPlank ? (capturedReps == 1 ? "second" : "seconds") : "reps"
@@ -151,6 +169,7 @@ struct LiveRepCaptureView: View {
                             HStack(spacing: 20) {
                                 Button {
                                     capturedReps = 0
+                                    repTimes = []
                                 } label: {
                                     Text("Reset")
                                         .font(.headline)
@@ -162,6 +181,7 @@ struct LiveRepCaptureView: View {
                                 }
                                 
                                 Button {
+                                    leftOutTrailingRep = lastRepLooksLikeGettingUp
                                     showingEditScreen = true
                                 } label: {
                                     Text("Done")
@@ -191,6 +211,13 @@ struct LiveRepCaptureView: View {
                 AppOrientationHelper.lockLandscape()
             }
         }
+        .onChange(of: capturedReps) { oldValue, newValue in
+            if newValue > oldValue {
+                repTimes.append(Date())
+            } else if newValue == 0 {
+                repTimes = []
+            }
+        }
         .onDisappear {
             UIApplication.shared.isIdleTimerDisabled = false
             AppOrientationHelper.unlockPortrait()
@@ -198,8 +225,11 @@ struct LiveRepCaptureView: View {
         .sheet(isPresented: $showingEditScreen) {
             EditCapturedRepsView(
                 exerciseType: exerciseType,
-                capturedCount: capturedReps,
-                initialReps: initialReps
+                capturedCount: leftOutTrailingRep ? max(0, capturedReps - 1) : capturedReps,
+                initialReps: initialReps,
+                note: leftOutTrailingRep
+                    ? "Left out the last rep — it looked like you sitting up to finish. Tap +1 if it was real."
+                    : nil
             ) { finalCount in
                 onComplete(finalCount)
                 dismiss()
