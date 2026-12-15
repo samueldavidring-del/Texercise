@@ -4,7 +4,16 @@ import Foundation
 
 struct SquatDetector {
     
+    /// Knee angle below which you're at the bottom of a squat.
+    static let downAngle: Double = 120
+
     static func detectSquat(observation: VNHumanBodyPoseObservation) -> Bool? {
+        guard let kneeAngle = measure(observation: observation) else { return nil }
+        return kneeAngle < downAngle
+    }
+
+    /// Average knee angle (hip-knee-ankle), or nil when the legs can't be read.
+    static func measure(observation: VNHumanBodyPoseObservation) -> Double? {
         guard let points = try? observation.recognizedPoints(.all) else {
             return nil
         }
@@ -24,10 +33,7 @@ struct SquatDetector {
         let rightAngle = angle(p1: rightHip, p2: rightKnee, p3: rightAnkle)
         
         // Average the angles
-        let avgAngle = (leftAngle + rightAngle) / 2
-        
-        // Squat down position: knees bent (< 120°)
-        return avgAngle < 120
+        return (leftAngle + rightAngle) / 2
     }
     
     private static func getPoint(_ points: [VNHumanBodyPoseObservation.JointName: VNRecognizedPoint],

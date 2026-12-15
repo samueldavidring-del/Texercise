@@ -59,6 +59,18 @@ final class PoseRepCounter {
     /// Highest nose-to-wrist height since the last rep — the top of this
     /// rep — used to judge depth relative to the person's own range.
     private var pushupCyclePeak: Double = 0
+
+    // Squat tracking: hysteresis on knee angle. Counts on reaching the bottom
+    // (< SquatDetector.downAngle), then needs you clearly standing again
+    // (> squatUpAngle) before the next rep. The old version flipped on every
+    // frame at 120°, so knee-angle jitter at the bottom counted extra reps
+    // (25 for 20).
+    static let squatUpAngle: Double = 155
+    private var squatIsDown = false
+    private var squatCycleMinAngle: Double = 180
+    private var lastSquatCountTime: Date?
+    private let squatDebounceDuration: TimeInterval = 0.6
+    private var squatMissingFrames = 0
     /// Lowest shoulder-above-wrist height this rep, for the log.
     private var pushupCycleShoulderMin: Double = .greatestFiniteMagnitude
     /// Lowest point since the last rep counted, and the highest since —
@@ -98,6 +110,10 @@ final class PoseRepCounter {
         pushupRejectedFrames = 0
         pushupRejectReasons = [:]
         lastPushupCountTime = nil
+        squatIsDown = false
+        squatCycleMinAngle = 180
+        lastSquatCountTime = nil
+        squatMissingFrames = 0
         consecutiveValidFrames = 0
         consecutiveInvalidFrames = 0
     }
@@ -109,7 +125,7 @@ final class PoseRepCounter {
         case "pushups", "push-ups":
             return processPushup(observation: observation)
         case "squats":
-            detected = SquatDetector.detectSquat(observation: observation)
+            return processSquat(observation: observation)
         case "sit-ups", "situps":
             return processCrunch(observation: observation)
         case "lunges":
@@ -217,6 +233,42 @@ final class PoseRepCounter {
         return repCount
     }
     
+    private func processSquat(observation: VNHumanBodyPoseObservation) -> Int {
+        // An unreadable frame keeps the current state.
+        guard let angle = SquatDetector.measure(observation: observation) else {
+            squatMissingFrames += 1
+            if squatMissingFrames == 60 {
+                logSitup("SQUAT legs not visible for ~2s — hips, knees and ankles all need to be in frame")
+            }
+            return repCount
+        }
+        squatMissingFrames = 0
+
+        if !squatIsDown {
+            squatCycleMinAngle = min(squatCycleMinAngle, angle)
+            let now = Date()
+            let canCount = lastSquatCountTime.map { now.timeIntervalSince($0) > squatDebounceDuration } ?? true
+
+            if angle < SquatDetector.downAngle && canCount {
+                repCount += 1
+                squatIsDown = true
+                lastSquatCountTime = now
+                AudioServicesPlaySystemSound(1520)
+                logSitup("SQUAT rep=\(repCount) knee=\(Int(angle))°")
+            } else if angle > Self.squatUpAngle {
+                if squatCycleMinAngle < Self.squatUpAngle - 15 {
+                    logSitup("SQUAT near-miss minKnee=\(Int(squatCycleMinAngle))° needed<\(Int(SquatDetector.downAngle))°")
+                }
+                squatCycleMinAngle = 180
+            }
+        } else if angle > Self.squatUpAngle {
+            squatIsDown = false
+            squatCycleMinAngle = 180
+        }
+
+        return repCount
+    }
+
     private func processCrunch(observation: VNHumanBodyPoseObservation) -> Int {
         guard let reading = SitupDetector.measure(observation: observation) else {
             // Body not visible this frame. Keep the current up/down state —
