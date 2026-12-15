@@ -22,10 +22,19 @@ final class PoseRepCounter {
     private let plankEntryFrames = 8   // ~0.5s at 15fps — must hold position before counting starts
     private let plankExitFrames  = 30  // ~2s at 15fps — tolerates gaps between valid detections
     
-    // Lunge tracking with better debounce
+    // Lunge tracking: hysteresis on the front knee, like squats. Counts on
+    // the front knee passing LungeDetector.downAngle, then needs both legs
+    // nearly straight (standing, > lungeUpAngle) before the next rep. The old
+    // version needed a 2s gap between reps (missing quick ones — 18 of 20),
+    // treated unreadable frames as standing, and required the back leg to
+    // stay almost straight, which a deep lunge doesn't.
+    static let lungeUpAngle: Double = 145
     private var lastLungeDetection = false
+    private var lungeIsDown = false
+    private var lungeCycleMinAngle: Double = 180
     private var lastLungeCountTime: Date?
-    private let lungeDebounceDuration: TimeInterval = 2.0  // Longer debounce
+    private let lungeDebounceDuration: TimeInterval = 0.6
+    private var lungeMissingFrames = 0
     
     // Sit-up tracking: hysteresis between an "up" and a "down" torso angle
     // (shoulder → hip → knee). Lying flat reads ~160–180°.
@@ -94,7 +103,10 @@ final class PoseRepCounter {
         plankAccumulatedSeconds = 0
         isInPlank = false
         lastLungeDetection = false
+        lungeIsDown = false
+        lungeCycleMinAngle = 180
         lastLungeCountTime = nil
+        lungeMissingFrames = 0
         lastCrunchCountTime = nil
         situpIsUp = true
         situpCycleMinAngle = 180
@@ -341,20 +353,40 @@ final class PoseRepCounter {
     }
     
     private func processLunge(observation: VNHumanBodyPoseObservation) -> Int {
-        let isInLungePosition = LungeDetector.detectLunge(observation: observation) ?? false
-        
-        let now = Date()
-        let canCount = lastLungeCountTime == nil || now.timeIntervalSince(lastLungeCountTime!) > lungeDebounceDuration
-        
-        // Count on transition INTO lunge position with debounce
-        if isInLungePosition && !lastLungeDetection && canCount {
-            repCount += 1
-            lastLungeCountTime = now
-            AudioServicesPlaySystemSound(1520)
-            print("🦵 Lunge counted! Total: \(repCount)")
+        // An unreadable frame keeps the current state.
+        guard let reading = LungeDetector.measure(observation: observation) else {
+            lungeMissingFrames += 1
+            if lungeMissingFrames == 60 {
+                logSitup("LUNGE legs not visible for ~2s — hips, knees and ankles all need to be in frame")
+            }
+            return repCount
         }
-        
-        lastLungeDetection = isInLungePosition
+        lungeMissingFrames = 0
+        let front = reading.frontKnee
+
+        if !lungeIsDown {
+            lungeCycleMinAngle = min(lungeCycleMinAngle, front)
+            let now = Date()
+            let canCount = lastLungeCountTime.map { now.timeIntervalSince($0) > lungeDebounceDuration } ?? true
+
+            if front < LungeDetector.downAngle && canCount {
+                repCount += 1
+                lungeIsDown = true
+                lastLungeCountTime = now
+                AudioServicesPlaySystemSound(1520)
+                logSitup("LUNGE rep=\(repCount) frontKnee=\(Int(front))° backKnee=\(Int(reading.backKnee))°")
+            } else if front > Self.lungeUpAngle {
+                if lungeCycleMinAngle < Self.lungeUpAngle - 15 {
+                    logSitup("LUNGE near-miss minFrontKnee=\(Int(lungeCycleMinAngle))° needed<\(Int(LungeDetector.downAngle))°")
+                }
+                lungeCycleMinAngle = 180
+            }
+        } else if front > Self.lungeUpAngle {
+            // Both knees nearly straight: standing again.
+            lungeIsDown = false
+            lungeCycleMinAngle = 180
+        }
+
         return repCount
     }
     
