@@ -30,46 +30,31 @@ struct NotificationScheduler {
             return
         }
         
-        // Check if all enabled goals are at least 80% met
+        // The 80% threshold only decides WHETHER to notify. Once we're notifying,
+        // the message lists every enabled goal that isn't fully complete.
         var allMet = true
         var unmetGoals: [String] = []
         
-        if goals.stepsGoalEnabled {
-            let progress = Double(stepsToday) / Double(goals.dailyStepsGoal)
-            if progress < goalThreshold {
+        func check(enabled: Bool, current: Int, goal: Int, unit: String) {
+            guard enabled, current < goal else { return }
+            if Double(current) / Double(goal) < goalThreshold {
                 allMet = false
-                let remaining = goals.dailyStepsGoal - stepsToday
-                unmetGoals.append("\(remaining) steps")
             }
-        }
-        if goals.pointsGoalEnabled {
-            let progress = Double(pointsToday) / Double(goals.dailyPointsGoal)
-            if progress < goalThreshold {
-                allMet = false
-                let remaining = goals.dailyPointsGoal - pointsToday
-                unmetGoals.append("\(remaining) points")
-            }
-        }
-        if goals.workoutGoalEnabled {
-            let progress = Double(workoutMinutesToday) / Double(goals.dailyWorkoutMinutesGoal)
-            if progress < goalThreshold {
-                allMet = false
-                let remaining = goals.dailyWorkoutMinutesGoal - workoutMinutesToday
-                unmetGoals.append("\(remaining) workout min")
-            }
-        }
-        if goals.exerciseGoalEnabled {
-            let progress = Double(exerciseRepsToday) / Double(goals.dailyExerciseRepsGoal)
-            if progress < goalThreshold {
-                allMet = false
-                let remaining = goals.dailyExerciseRepsGoal - exerciseRepsToday
-                unmetGoals.append("\(remaining) reps")
-            }
+            unmetGoals.append("\((goal - current).formatted()) \(unit)")
         }
         
-        // All goals met — no need to notify
+        check(enabled: goals.stepsGoalEnabled,
+              current: stepsToday, goal: goals.dailyStepsGoal, unit: "steps")
+        check(enabled: goals.pointsGoalEnabled,
+              current: pointsToday, goal: goals.dailyPointsGoal, unit: "points")
+        check(enabled: goals.workoutGoalEnabled,
+              current: workoutMinutesToday, goal: goals.dailyWorkoutMinutesGoal, unit: "workout min")
+        check(enabled: goals.exerciseGoalEnabled,
+              current: exerciseRepsToday, goal: goals.dailyExerciseRepsGoal, unit: "reps")
+        
+        // Every enabled goal is at least 80% met — no need to notify
         if allMet {
-            print("✅ All goals met — notification cancelled for today")
+            print("✅ All goals at least 80% met — notification cancelled for today")
             return
         }
         
