@@ -235,6 +235,7 @@ struct WeeklyChartsView: View {
                 selectedScreenLabel = nil
             }
 
+            PointsChartCard(range: selectedRange)
             stepsCard()
             exerciseCard()
             screenTimeCard()
