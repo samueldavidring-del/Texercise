@@ -10,6 +10,8 @@ struct GoalSettings: Codable, Equatable {
     var dailyStepsGoal: Int = 10000
     var dailyPointsGoal: Int = 100
     var dailyWorkoutMinutesGoal: Int = 30
+    /// Counted in exercise points, not reps. The name is kept because it's the
+    /// key in saved settings — renaming it would reset everyone's goals.
     var dailyExerciseRepsGoal: Int = 100
     
     var anyGoalEnabled: Bool {

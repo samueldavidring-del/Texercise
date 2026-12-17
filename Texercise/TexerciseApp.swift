@@ -17,7 +17,7 @@ struct TexerciseApp: App {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, error in
             if granted {
                 print("✅ Notification permission granted")
-                NotificationScheduler.scheduleGoalReminder()
+                GoalReminderRefresher.shared.refresh()
             } else {
                 print("❌ Notification permission denied: \(error?.localizedDescription ?? "unknown")")
             }

@@ -139,7 +139,7 @@ struct SettingsView: View {
                         )
 
                         GoalRow(
-                            title: "Exercise Reps",
+                            title: "Exercise Points",
                             isEnabled: $goalSettings.goals.exerciseGoalEnabled,
                             value: $goalSettings.goals.dailyExerciseRepsGoal,
                             color: .purple

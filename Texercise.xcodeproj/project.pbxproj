@@ -70,6 +70,7 @@
 		B774E3202F12D8B00095EC19 /* EditExerciseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E31F2F12D8B00095EC19 /* EditExerciseView.swift */; };
 		B774E3222F12D8D60095EC19 /* EditWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3212F12D8D60095EC19 /* EditWorkoutView.swift */; };
 		B774E3242F12D9610095EC19 /* PointSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3232F12D9610095EC19 /* PointSettings.swift */; };
+		B7A1D0022FF0A10000C0A001 /* GoalReminderRefresher.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7A1D0012FF0A10000C0A001 /* GoalReminderRefresher.swift */; };
 		B774E3282F1552C00095EC19 /* GoalSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3272F1552C00095EC19 /* GoalSettings.swift */; };
 		B774E32A2F1552DB0095EC19 /* ProgressRingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3292F1552DB0095EC19 /* ProgressRingView.swift */; };
 		B774E32C2F1552F70095EC19 /* GoalSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E32B2F1552F70095EC19 /* GoalSettingsView.swift */; };
@@ -231,6 +232,7 @@
 		B774E31F2F12D8B00095EC19 /* EditExerciseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditExerciseView.swift; sourceTree = "<group>"; };
 		B774E3212F12D8D60095EC19 /* EditWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditWorkoutView.swift; sourceTree = "<group>"; };
 		B774E3232F12D9610095EC19 /* PointSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointSettings.swift; sourceTree = "<group>"; };
+		B7A1D0012FF0A10000C0A001 /* GoalReminderRefresher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalReminderRefresher.swift; sourceTree = "<group>"; };
 		B774E3272F1552C00095EC19 /* GoalSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalSettings.swift; sourceTree = "<group>"; };
 		B774E3292F1552DB0095EC19 /* ProgressRingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressRingView.swift; sourceTree = "<group>"; };
 		B774E32B2F1552F70095EC19 /* GoalSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalSettingsView.swift; sourceTree = "<group>"; };
@@ -420,6 +422,7 @@
 				B774E3172F0FCE7B0095EC19 /* ExerciseOptionsView.swift */,
 				B740DBDF2ED616990036C9D6 /* ExerciseStore.swift */,
 				B7C838B42F3E5CA1006ACCE1 /* FamilyControlsManager.swift */,
+				B7A1D0012FF0A10000C0A001 /* GoalReminderRefresher.swift */,
 				B774E3272F1552C00095EC19 /* GoalSettings.swift */,
 				B774E32B2F1552F70095EC19 /* GoalSettingsView.swift */,
 				B740DBD92ED6119B0036C9D6 /* HealthStore.swift */,
@@ -824,6 +827,7 @@
 				B740DBE82ED619020036C9D6 /* TexerciseModel.xcdatamodeld in Sources */,
 				B778E5B12ED635AF007CA4A9 /* PoseRepCounter.swift in Sources */,
 				B740DBDA2ED6119B0036C9D6 /* HealthStore.swift in Sources */,
+				B7A1D0022FF0A10000C0A001 /* GoalReminderRefresher.swift in Sources */,
 				B774E3282F1552C00095EC19 /* GoalSettings.swift in Sources */,
 				B7C838B32F3E5618006ACCE1 /* NotificationScheduler.swift in Sources */,
 				B774E31E2F0FCEBD0095EC19 /* LoadingView.swift in Sources */,

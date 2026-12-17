@@ -133,12 +133,13 @@ struct MainTabView: View {
                 earnedPoints: earnedPoints,
                 screenTimeMinutesPerPenalty: pointSettings.settings.screenTimeMinutesPerPenalty
             )
-            updateGoalNotification()
+            GoalReminderRefresher.shared.refresh()
             evaluateCoachNotifications()
             startScreenTimePollTimer()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
             stopScreenTimePollTimer()
+            GoalReminderRefresher.shared.appDidEnterBackground()
         }
         .onReceive(healthStore.$stepsLoadedAt.compactMap { $0 }) { _ in
             // Today's steps have been re-read, so points are trustworthy again.
@@ -215,18 +216,6 @@ struct MainTabView: View {
             screenMinutesOn: { screenTimeStore.totalMinutes(on: $0) },
             earliestScreenTimeDate: screenTimeStore.entries.compactMap(\.date).min(),
             settings: pointSettings.settings
-        )
-    }
-
-    private func updateGoalNotification() {
-        let workoutMinutes = healthStore.workouts(on: Date()).reduce(0) { $0 + $1.durationMinutes }
-        let exerciseReps = exerciseStore.exercises(for: Date()).reduce(0) { $0 + Int($1.count) }
-        NotificationScheduler.updateGoalReminder(
-            goals: goalSettings.goals,
-            stepsToday: healthStore.stepsToday,
-            pointsToday: netPoints,
-            workoutMinutesToday: workoutMinutes,
-            exerciseRepsToday: exerciseReps
         )
     }
 }

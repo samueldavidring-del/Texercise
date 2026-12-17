@@ -12,22 +12,40 @@ struct NotificationScheduler {
     
     // MARK: - Goal Reminder
     
-    /// Call this whenever app becomes active with current progress values.
-    /// Schedules or cancels the 5pm notification based on actual goal progress.
+    /// How many days ahead a general reminder is set up, in case neither the
+    /// app nor a background refresh runs on those days.
+    private static let fallbackDays = 7
+    private static func fallbackID(_ day: Int) -> String { "\(goalReminderID)_fallback_\(day)" }
+    
+    /// Rewrites the 5 PM reminder from today's progress. Called through
+    /// GoalReminderRefresher, which reads the current numbers.
+    ///
+    /// Today's numbers are only ever used today. The following days get a
+    /// general message, replaced by that day's numbers once they're known.
     static func updateGoalReminder(
         goals: GoalSettings,
         stepsToday: Int,
         pointsToday: Int,
         workoutMinutesToday: Int,
-        exerciseRepsToday: Int
+        exercisePointsToday: Int,
+        completion: (() -> Void)? = nil
     ) {
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [goalReminderID])
+        center.removePendingNotificationRequests(
+            withIdentifiers: [goalReminderID] + (1...fallbackDays).map(fallbackID))
         
         // If no goals are enabled, don't notify
         guard goals.anyGoalEnabled else {
             print("ℹ️ No goals enabled — skipping notification")
+            completion?()
             return
+        }
+        
+        let group = DispatchGroup()
+        for day in 1...fallbackDays {
+            scheduleGoalReminder(id: fallbackID(day), daysFromNow: day,
+                                 body: "Open Texercise to see how you're doing on your goals today!",
+                                 group: group)
         }
         
         // The 80% threshold only decides WHETHER to notify. Once we're notifying,
@@ -50,69 +68,51 @@ struct NotificationScheduler {
         check(enabled: goals.workoutGoalEnabled,
               current: workoutMinutesToday, goal: goals.dailyWorkoutMinutesGoal, unit: "workout min")
         check(enabled: goals.exerciseGoalEnabled,
-              current: exerciseRepsToday, goal: goals.dailyExerciseRepsGoal, unit: "reps")
+              current: exercisePointsToday, goal: goals.dailyExerciseRepsGoal, unit: "exercise points")
         
-        // Every enabled goal is at least 80% met — no need to notify
         if allMet {
-            print("✅ All goals at least 80% met — notification cancelled for today")
-            return
+            print("✅ All goals at least 80% met — no reminder today")
+        } else {
+            let body: String
+            if unmetGoals.count == 1 {
+                body = "You still need \(unmetGoals[0]) to hit your goal today. Time to move!"
+            } else {
+                let list = unmetGoals.dropLast().joined(separator: ", ") + " and " + unmetGoals.last!
+                body = "You still need \(list) to hit your goals today. Let's go!"
+            }
+            scheduleGoalReminder(id: goalReminderID, daysFromNow: 0, body: body, group: group)
         }
         
-        // Build specific message about what's still needed
-        let body: String
-        if unmetGoals.isEmpty {
-            body = "Keep going — you're almost at your goals for today!"
-        } else if unmetGoals.count == 1 {
-            body = "You still need \(unmetGoals[0]) to hit your goal today. Time to move!"
-        } else {
-            let list = unmetGoals.dropLast().joined(separator: ", ") + " and " + unmetGoals.last!
-            body = "You still need \(list) to hit your goals today. Let's go!"
-        }
+        group.notify(queue: .main) { completion?() }
+    }
+    
+    /// Schedules one reminder at 5 PM on a single day. Does nothing if that
+    /// time has already passed.
+    private static func scheduleGoalReminder(id: String, daysFromNow: Int, body: String, group: DispatchGroup) {
+        let calendar = Calendar.current
+        let now = Date()
+        guard let day = calendar.date(byAdding: .day, value: daysFromNow, to: now),
+              let fireDate = calendar.date(bySettingHour: reminderHour, minute: reminderMinute,
+                                           second: 0, of: day),
+              fireDate > now else { return }
         
         let content = UNMutableNotificationContent()
         content.title = "Goal Check-in 💪"
         content.body = body
         content.sound = .default
         
-        var dateComponents = DateComponents()
-        dateComponents.hour = reminderHour
-        dateComponents.minute = reminderMinute
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireDate)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
         
-        let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
-        let request = UNNotificationRequest(identifier: goalReminderID, content: content, trigger: trigger)
-        
-        center.add(request) { error in
+        group.enter()
+        UNUserNotificationCenter.current().add(request) { error in
             if let error = error {
                 print("❌ Failed to schedule goal reminder: \(error.localizedDescription)")
-            } else {
-                print("✅ Goal reminder scheduled for 5:00 PM — needs: \(unmetGoals.joined(separator: ", "))")
+            } else if daysFromNow == 0 {
+                print("✅ Goal reminder for 5:00 PM today: \(body)")
             }
-        }
-    }
-    
-    /// Legacy method — kept for compatibility
-    static func scheduleGoalReminder() {
-        let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [goalReminderID])
-        
-        let content = UNMutableNotificationContent()
-        content.title = "Goal Check-in 💪"
-        content.body = "Open Texercise to see how you're doing on your goals today!"
-        content.sound = .default
-        
-        var dateComponents = DateComponents()
-        dateComponents.hour = reminderHour
-        dateComponents.minute = reminderMinute
-        
-        let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
-        let request = UNNotificationRequest(identifier: goalReminderID, content: content, trigger: trigger)
-        
-        center.add(request) { error in
-            if let error = error {
-                print("❌ Failed to schedule goal reminder: \(error.localizedDescription)")
-            } else {
-                print("✅ Generic goal reminder scheduled for 5:00 PM daily")
-            }
+            group.leave()
         }
     }
     

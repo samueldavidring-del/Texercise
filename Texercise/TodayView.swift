@@ -270,9 +270,7 @@ struct TodayView: View {
     
     // Exercise ring counts points (not raw reps/seconds)
     private var todayExercisePoints: Int {
-        exerciseStore.exercises(for: Date()).reduce(0) { total, entry in
-            total + pointsForExerciseEntry(entry)
-        }
+        Points.exercise(exerciseStore.exercises(for: Date()), settings: pointSettings.settings)
     }
     
     // Progress calculations
@@ -292,26 +290,6 @@ struct TodayView: View {
         Double(todayExercisePoints) / Double(goalSettings.goals.dailyExerciseRepsGoal)
     }
     
-    /// Points for a single ExerciseEntry — uses per-exercise settings
-    private func pointsForExerciseEntry(_ entry: ExerciseEntry) -> Int {
-        let type = entry.type?.lowercased() ?? ""
-        let count = Int(entry.count)
-        let s = pointSettings.settings
-        if type.contains("plank") {
-            return s.plankSecondsPerPoint > 0 ? count / s.plankSecondsPerPoint : 0
-        } else if type.contains("push") {
-            return s.pushupsPerPoint > 0 ? count / s.pushupsPerPoint : 0
-        } else if type.contains("squat") {
-            return s.squatsPerPoint > 0 ? count / s.squatsPerPoint : 0
-        } else if type.contains("sit") {
-            return s.situpsPerPoint > 0 ? count / s.situpsPerPoint : 0
-        } else if type.contains("lunge") {
-            return s.lungeRepsPerPoint > 0 ? count / s.lungeRepsPerPoint : 0
-        } else {
-            return count
-        }
-    }
-
     /// Points for a grouped exercise type + total count (used in summary rows)
     private func pointsForExerciseType(_ type: String, count: Int) -> Int {
         let t = type.lowercased()
@@ -329,16 +307,6 @@ struct TodayView: View {
         } else {
             return count
         }
-    }
-    
-    private func checkAndCancelNotification() {
-        NotificationScheduler.updateGoalReminder(
-            goals: goalSettings.goals,
-            stepsToday: healthStore.stepsToday,
-            pointsToday: todayPoints,
-            workoutMinutesToday: todayWorkoutMinutes,
-            exerciseRepsToday: todayExercisePoints
-        )
     }
     
     var body: some View {
@@ -725,7 +693,7 @@ struct TodayView: View {
                 }
             }
             .onAppear {
-                checkAndCancelNotification()
+                GoalReminderRefresher.shared.refresh()
                 openInsightsIfRequested()
             }
             .onReceive(NotificationCenter.default.publisher(for: .openCoachInsights)) { _ in
@@ -735,7 +703,7 @@ struct TodayView: View {
                 CoachInsightsView(screenMinutesOn: { screenTimeStore.totalMinutes(on: $0) })
             }
             .onChange(of: todayPoints) {
-                checkAndCancelNotification()
+                GoalReminderRefresher.shared.refresh()
             }
             .onChange(of: blockingManager.isBlocking) { _, isBlocking in
                 // A new block (or an unblock) re-arms the banner.

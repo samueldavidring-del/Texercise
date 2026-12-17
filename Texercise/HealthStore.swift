@@ -73,6 +73,7 @@ final class HealthStore: ObservableObject {
                 self.loadAllWorkouts()
                 self.loadSteps(days: 90)
                 self.startStepObserver()
+                GoalReminderRefresher.shared.startObserving()
             }
         }
         store.execute(query)

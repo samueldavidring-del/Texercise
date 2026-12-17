@@ -28,6 +28,17 @@ struct Points {
             ? workouts.reduce(0) { $0 + $1.durationMinutes } / settings.workoutMinutesPerPoint
             : 0
         
+        let exercisePoints = exercise(exercises, settings: settings)
+        
+        let screenPenalty = settings.screenTimeMinutesPerPenalty > 0
+            ? screenMinutes / settings.screenTimeMinutesPerPenalty
+            : 0
+        
+        return stepsPoints + workoutPoints + exercisePoints - screenPenalty
+    }
+    
+    /// Points from logged exercises only — what the Exercise goal counts.
+    static func exercise(_ exercises: [ExerciseEntry], settings: PointSettings = .default) -> Int {
         var exercisePoints = 0
         for exercise in exercises {
             let type = exercise.type?.lowercased() ?? ""
@@ -47,11 +58,6 @@ struct Points {
                 exercisePoints += count
             }
         }
-        
-        let screenPenalty = settings.screenTimeMinutesPerPenalty > 0
-            ? screenMinutes / settings.screenTimeMinutesPerPenalty
-            : 0
-        
-        return stepsPoints + workoutPoints + exercisePoints - screenPenalty
+        return exercisePoints
     }
 }

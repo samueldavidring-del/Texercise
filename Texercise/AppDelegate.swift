@@ -14,6 +14,9 @@ class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDele
         // Set notification delegate so alerts show even when app is foregrounded
         UNUserNotificationCenter.current().delegate = self
         
+        // Keeps the 5 PM goal check-in current while the app is closed
+        GoalReminderRefresher.shared.configureAtLaunch()
+        
         if let shortcut = launchOptions?[.shortcutItem] as? UIApplicationShortcutItem {
             print("⚡️ Cold launch shortcut: \(shortcut.type)")
             lastShortcut = shortcut

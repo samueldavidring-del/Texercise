@@ -67,7 +67,7 @@ struct GoalSettingsView: View {
                     }
                 }
                 
-                Section("Exercise Reps Goal") {
+                Section("Exercise Points Goal") {
                     Toggle(isOn: $goalSettings.goals.exerciseGoalEnabled) {
                         HStack {
                             Image(systemName: "dumbbell.fill")
@@ -78,7 +78,7 @@ struct GoalSettingsView: View {
                     }
                     
                     if goalSettings.goals.exerciseGoalEnabled {
-                        Stepper("Target: \(goalSettings.goals.dailyExerciseRepsGoal) reps",
+                        Stepper("Target: \(goalSettings.goals.dailyExerciseRepsGoal) points",
                                value: $goalSettings.goals.dailyExerciseRepsGoal,
                                in: 10...500,
                                step: 10)
@@ -105,7 +105,7 @@ struct GoalSettingsView: View {
                         Text("• 10,000 steps per day")
                         Text("• 100 points per day")
                         Text("• 30 workout minutes per day")
-                        Text("• 50 exercise reps per day")
+                        Text("• 100 exercise points per day")
                     }
                     .font(.caption)
                     .foregroundColor(.secondary)
