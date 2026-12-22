@@ -9,12 +9,6 @@
         <dict>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>strava</string>
-            </array>
-        </dict>
-        <dict>
-            <key>CFBundleURLSchemes</key>
-            <array>
                 <string>texercise</string>
             </array>
         </dict>

@@ -56,8 +56,6 @@
 		B774E3022F0DAB950095EC19 /* WorkoutSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3012F0DAB950095EC19 /* WorkoutSummary.swift */; };
 		B774E3042F0DB27F0095EC19 /* ScreenTimeGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3032F0DB27F0095EC19 /* ScreenTimeGuideView.swift */; };
 		B774E3062F0DB4A60095EC19 /* ThirdPartyAppsGuideView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3052F0DB4A60095EC19 /* ThirdPartyAppsGuideView.swift */; };
-		B774E3082F0DB5000095EC19 /* StravaAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3072F0DB5000095EC19 /* StravaAPI.swift */; };
-		B774E30A2F0EBEB10095EC19 /* StravaConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3092F0EBEB10095EC19 /* StravaConnectionView.swift */; };
 		B774E3102F0EDF420095EC19 /* AddWorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E30F2F0EDF420095EC19 /* AddWorkoutView.swift */; };
 		B774E3122F0EE2700095EC19 /* Points.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3112F0EE2700095EC19 /* Points.swift */; };
 		B774E3142F0EF0AF0095EC19 /* AddScreenTimeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B774E3132F0EF0AF0095EC19 /* AddScreenTimeView.swift */; };
@@ -218,8 +216,6 @@
 		B774E3012F0DAB950095EC19 /* WorkoutSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutSummary.swift; sourceTree = "<group>"; };
 		B774E3032F0DB27F0095EC19 /* ScreenTimeGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenTimeGuideView.swift; sourceTree = "<group>"; };
 		B774E3052F0DB4A60095EC19 /* ThirdPartyAppsGuideView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThirdPartyAppsGuideView.swift; sourceTree = "<group>"; };
-		B774E3072F0DB5000095EC19 /* StravaAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StravaAPI.swift; sourceTree = "<group>"; };
-		B774E3092F0EBEB10095EC19 /* StravaConnectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StravaConnectionView.swift; sourceTree = "<group>"; };
 		B774E30F2F0EDF420095EC19 /* AddWorkoutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddWorkoutView.swift; sourceTree = "<group>"; };
 		B774E3112F0EE2700095EC19 /* Points.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Points.swift; sourceTree = "<group>"; };
 		B774E3132F0EF0AF0095EC19 /* AddScreenTimeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddScreenTimeView.swift; sourceTree = "<group>"; };
@@ -461,8 +457,6 @@
 				B71F2BF62F73F7D3009DBAB5 /* SharedKeys.swift */,
 				B774E3352F155CA90095EC19 /* SitupDetector.swift */,
 				B774E3332F155C7C0095EC19 /* SquatDetector.swift */,
-				B774E3092F0EBEB10095EC19 /* StravaConnectionView.swift */,
-				B774E3072F0DB5000095EC19 /* StravaAPI.swift */,
 				B740DBAE2ED607D00036C9D6 /* TexerciseApp.swift */,
 				B71F2C202F74757D009DBAB5 /* SplashScreenView.swift */,
 				B774E3052F0DB4A60095EC19 /* ThirdPartyAppsGuideView.swift */,
@@ -790,7 +784,6 @@
 			files = (
 				B774E3222F12D8D60095EC19 /* EditWorkoutView.swift in Sources */,
 				B755C9D62EDFD7E30045EB04 /* DayDetailView.swift in Sources */,
-				B774E30A2F0EBEB10095EC19 /* StravaConnectionView.swift in Sources */,
 				B774E2FA2F0328FA0095EC19 /* PoseCameraRepCounterView.swift in Sources */,
 				B7C838AD2F23CB4B006ACCE1 /* Achievement.swift in Sources */,
 				B774E3302F1557C30095EC19 /* PlankDetector.swift in Sources */,
@@ -800,7 +793,6 @@
 				B778E5AF2ED62EF9007CA4A9 /* WeeklyChartsView.swift in Sources */,
 				B7C838B52F3E5CA2006ACCE1 /* FamilyControlsManager.swift in Sources */,
 				B774E3182F0FCE7B0095EC19 /* ExerciseOptionsView.swift in Sources */,
-				B774E3082F0DB5000095EC19 /* StravaAPI.swift in Sources */,
 				B7C838B72F3E5CBA006ACCE1 /* ScreenTimeCategoryStore.swift in Sources */,
 				B71F2C212F74757D009DBAB5 /* SplashScreenView.swift in Sources */,
 				B71F2BF72F73F7D3009DBAB5 /* SharedKeys.swift in Sources */,
@@ -933,7 +925,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -959,7 +951,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -985,7 +977,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1011,7 +1003,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -1037,7 +1029,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1063,7 +1055,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -1089,7 +1081,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1115,7 +1107,7 @@
 				SKIP_INSTALL = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -1270,7 +1262,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
 		};
@@ -1306,7 +1298,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Release;
 		};
@@ -1325,7 +1317,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Texercise.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Texercise";
 			};
 			name = Debug;
@@ -1345,7 +1337,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Texercise.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Texercise";
 			};
 			name = Release;
@@ -1363,7 +1355,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = Texercise;
 			};
 			name = Debug;
@@ -1381,7 +1373,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TARGETED_DEVICE_FAMILY = "1,2";
+				TARGETED_DEVICE_FAMILY = 1;
 				TEST_TARGET_NAME = Texercise;
 			};
 			name = Release;
