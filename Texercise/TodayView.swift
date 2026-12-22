@@ -21,6 +21,9 @@ struct TodayView: View {
     @State private var showingAddWorkout = false
     @State private var showingAddScreenTime = false
     @State private var showingInsights = false
+    /// Today's numbers, frozen when Share is tapped so the card can't change
+    /// while someone is looking at it.
+    @State private var shareCard: ShareCardData?
     @AppStorage("coachDismissedMessageID") private var dismissedCoachMessageID = ""
     
     private var todayPoints: Int {
@@ -36,6 +39,19 @@ struct TodayView: View {
         )
     }
     
+    // MARK: - Share card
+
+    private func makeShareCard() -> ShareCardData {
+        ShareCardData.today(
+            steps: healthStore.stepsToday,
+            workouts: todaysWorkouts,
+            exercises: exerciseStore.exercises(for: Date()),
+            screenMinutes: screenTimeStore.totalMinutes(on: Date()),
+            isTrackingEnabled: ScreenTimeCategoryStore.shared.isTrackingEnabled,
+            settings: pointSettings.settings
+        )
+    }
+
     // MARK: - Coaching messages
 
     private func openInsightsIfRequested() {
@@ -686,6 +702,15 @@ struct TodayView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
+                        shareCard = makeShareCard()
+                    } label: {
+                        Image(systemName: "square.and.arrow.up")
+                    }
+                    .accessibilityLabel("Share today")
+                    .disabled(makeShareCard().earnedMinutes == 0)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
                         showingSettings = true
                     } label: {
                         Image(systemName: "gearshape.fill")
@@ -701,6 +726,9 @@ struct TodayView: View {
             }
             .sheet(isPresented: $showingInsights) {
                 CoachInsightsView(screenMinutesOn: { screenTimeStore.totalMinutes(on: $0) })
+            }
+            .sheet(item: $shareCard) { data in
+                ShareCardSheet(data: data)
             }
             .onChange(of: todayPoints) {
                 GoalReminderRefresher.shared.refresh()

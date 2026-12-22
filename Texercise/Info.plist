@@ -64,6 +64,12 @@
             <string>figure.core.training</string>
         </dict>
     </array>
+    <key>UIAppFonts</key>
+    <array>
+        <string>Archivo-ShareHeading.ttf</string>
+        <string>Archivo-ShareNumber.ttf</string>
+        <string>Archivo-ShareText.ttf</string>
+    </array>
     <key>UIBackgroundModes</key>
     <array>
         <string>fetch</string>
