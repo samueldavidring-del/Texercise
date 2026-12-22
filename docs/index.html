@@ -52,7 +52,7 @@ fieldset input:focus-visible+span{outline:3px solid #7fb6ff;outline-offset:2px}
 <section aria-label="What your exercise is worth">
   <div class="swap">
     <div class="side move"><p class="lead">You do</p><p class="big" id="did">20</p><p class="unit" id="didUnit">push-ups</p></div>
-    <div class="side scroll"><p class="lead">You get</p><p class="big" id="got">20</p><p class="unit" id="gotUnit">minutes of scrolling</p></div>
+    <div class="side scroll"><p class="lead">You’ve earned</p><p class="big" id="got">20</p><p class="unit" id="gotUnit">minutes</p></div>
   </div>
   <div class="controls"><div class="wrap">
     <fieldset><legend>Choose an activity</legend>
@@ -66,7 +66,7 @@ fieldset input:focus-visible+span{outline:3px solid #7fb6ff;outline-offset:2px}
   </div></div>
 </section>
 <section class="wrap pitch">
-  <h1>Your phone time, paid for in push-ups.</h1>
+  <h1>Earn your screen time. Use less of it.</h1>
   <div>
     <p>Texercise is an iPhone app that gives you screen time for moving. Pick the apps you overuse. When your minutes run out, they lock until you earn more.</p>
     <a class="button" href="https://testflight.apple.com/join/ECtKr6kN">Join the iPhone beta</a>
@@ -97,7 +97,7 @@ const $=id=>document.getElementById(id),amt=$('amt');
 function show(){const k=kinds[document.querySelector('[name=a]:checked').value],n=+amt.value,g=Math.floor(n/k[5]);
  $('did').textContent=n.toLocaleString('en-US');$('didUnit').textContent=k[4]+(k[4].includes(' ')||n===1?'':'s');
  $('did').classList.toggle('long',n>=1000);
- $('got').textContent=g;$('gotUnit').textContent=(g===1?'minute':'minutes')+' of scrolling';
+ $('got').textContent=g;$('gotUnit').textContent=g===1?'minute':'minutes';
  amt.setAttribute('aria-valuetext',n+' '+$('didUnit').textContent+', '+g+' minutes');}
 document.querySelectorAll('[name=a]').forEach(r=>r.addEventListener('change',()=>{const k=kinds[r.value];amt.min=k[0];amt.max=k[1];amt.step=k[2];amt.value=k[3];show()}));
 amt.addEventListener('input',show);show();
