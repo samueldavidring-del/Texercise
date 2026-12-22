@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Texercise: earn your screen time</title>
+<meta name="description" content="Texercise is an iPhone app that turns steps, workouts and exercise into screen time. Run out, and the apps you picked lock until you move.">
+<meta property="og:title" content="Texercise: earn your screen time">
+<meta property="og:description" content="Move to earn minutes. Spend them on the apps you picked.">
+<link rel="icon" href="assets/icon.png">
+<link rel="apple-touch-icon" href="assets/icon.png">
+<link rel="stylesheet" href="assets/site.css">
+<style>
+.swap{display:grid;grid-template-columns:1fr 1fr}
+.side{padding:clamp(2rem,6vw,4.5rem) clamp(1.5rem,5vw,4rem);min-width:0}
+.move{background:var(--teal);display:flex;flex-direction:column;align-items:flex-end;text-align:right}
+.scroll{background:var(--orange)}
+.lead{font-weight:650;font-size:1.15rem}
+.big{font-weight:900;font-style:italic;font-stretch:120%;font-size:clamp(4.2rem,13.5vw,11.5rem);line-height:.95;letter-spacing:-.05em;font-variant-numeric:tabular-nums;padding:.04em .06em .04em 0}
+.big.long{font-size:clamp(2.9rem,9.5vw,8.5rem);line-height:1.38}
+.unit{font-weight:800;font-stretch:112%;font-size:clamp(1.2rem,2.6vw,2rem);line-height:1.2}
+.controls{background:var(--charcoal);color:#fff;padding:1.6rem 0}
+.controls .wrap{display:flex;flex-wrap:wrap;gap:1.2rem 2.5rem;align-items:center}
+fieldset{border:0;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}
+legend{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+fieldset label{cursor:pointer}
+fieldset input{position:absolute;opacity:0}
+fieldset span{display:block;padding:.6rem 1rem;border:1px solid #6b6b76;border-radius:.6rem;font-weight:600}
+fieldset input:checked+span{background:#fff;color:var(--charcoal);border-color:#fff}
+fieldset input:focus-visible+span{outline:3px solid #7fb6ff;outline-offset:2px}
+.amount{flex:1 1 16rem;display:flex;align-items:center;gap:1rem}
+.amount input{flex:1;min-width:0;accent-color:var(--teal);height:2rem}
+.pitch{padding-block:clamp(3rem,7vw,5.5rem);display:grid;grid-template-columns:1.25fr 1fr;gap:2rem 4rem;align-items:start}
+.pitch h1{font-size:clamp(2.1rem,5vw,3.6rem)}
+.pitch p{margin-bottom:1.4rem;font-size:1.15rem}
+.note{font-size:1rem!important;color:var(--grey);margin:1rem 0 0!important}
+.day{background:#f0f0f4;padding:clamp(3rem,6vw,5rem) 0}
+.day ol{list-style:none;padding:0;margin-top:2rem;max-width:46rem}
+.day li{display:grid;grid-template-columns:7rem 1fr;gap:1.5rem;padding:1.1rem 0;border-top:1px solid #cfcfd8}
+.day strong{font-weight:850;font-stretch:112%;font-size:1.25rem;line-height:1.3}
+.faq{padding-block:clamp(3rem,6vw,5rem)}
+.faq h2{margin-bottom:1.6rem}
+@media(max-width:46rem){.pitch{grid-template-columns:1fr}.side{padding:1.8rem 1.1rem 2rem}.lead{font-size:1rem}.day li{grid-template-columns:5rem 1fr;gap:1rem}.top nav{gap:1rem;font-size:1rem}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="./"><img src="assets/mark.png" alt="" width="42" height="42">Texercise</a>
+  <nav aria-label="Main"><a href="support.html">Support</a><a href="privacy-policy.html">Privacy</a></nav>
+</div></header>
+<main>
+<section aria-label="What your exercise is worth">
+  <div class="swap">
+    <div class="side move"><p class="lead">You do</p><p class="big" id="did">20</p><p class="unit" id="didUnit">push-ups</p></div>
+    <div class="side scroll"><p class="lead">You get</p><p class="big" id="got">20</p><p class="unit" id="gotUnit">minutes of scrolling</p></div>
+  </div>
+  <div class="controls"><div class="wrap">
+    <fieldset><legend>Choose an activity</legend>
+      <label><input type="radio" name="a" value="push" checked><span>Push-ups</span></label>
+      <label><input type="radio" name="a" value="squat"><span>Squats</span></label>
+      <label><input type="radio" name="a" value="plank"><span>Plank</span></label>
+      <label><input type="radio" name="a" value="steps"><span>Steps</span></label>
+      <label><input type="radio" name="a" value="run"><span>Workout</span></label>
+    </fieldset>
+    <label class="amount"><span>How much</span><input id="amt" type="range" min="1" max="60" value="20"></label>
+  </div></div>
+</section>
+<section class="wrap pitch">
+  <h1>Your phone time, paid for in push-ups.</h1>
+  <div>
+    <p>Texercise is an iPhone app that gives you screen time for moving. Pick the apps you overuse. When your minutes run out, they lock until you earn more.</p>
+    <a class="button" href="https://testflight.apple.com/join/ECtKr6kN">Join the iPhone beta</a>
+    <p class="note">Opens TestFlight, Apple’s app for trying new apps before they’re released.</p>
+  </div>
+</section>
+<section class="day"><div class="wrap">
+  <h2>How it works</h2>
+  <ol>
+    <li><strong>Pick</strong><p>Choose the apps, categories and Safari websites you want to limit. Everything else on your phone is left alone.</p></li>
+    <li><strong>Move</strong><p>Steps and workouts come in from Apple Health. For push-ups, squats, sit-ups and lunges, prop up your phone and the camera counts your reps.</p></li>
+    <li><strong>Spend</strong><p>Each minute in the apps you picked costs a point. The Today screen shows how many minutes you have left.</p></li>
+    <li><strong>Lock</strong><p>At zero, those apps lock. Do a quick set and they open again. You can also set a hard daily limit that no amount of exercise lifts.</p></li>
+  </ol>
+</div></section>
+<section class="wrap faq">
+  <h2>Good to know</h2>
+  <details><summary>Does the camera record me?</summary><p>No. Your phone counts reps from the live picture and throws each frame away. Nothing is recorded, saved or sent.</p></details>
+  <details><summary>Who can see my health and screen time data?</summary><p>Texercise has no account and no servers, so your data isn’t sent to us. The <a href="privacy-policy.html">privacy policy</a> covers the details.</p></details>
+  <details><summary>Can I change what things are worth?</summary><p>Yes. The numbers at the top are the starting values. You can make exercise worth more or less in Settings.</p></details>
+  <details><summary>What if I need a few minutes before I’ve moved?</summary><p>Turn on the overdraft in Settings. It lets you borrow up to 30 points a day, then earn them back.</p></details>
+</section>
+</main>
+<footer><div class="wrap"><span>© 2026 Samuel Ring</span><a href="support.html">Support</a><a href="privacy-policy.html">Privacy policy</a></div></footer>
+<script>
+const kinds={push:[1,60,1,20,'push-up',1],squat:[1,60,1,25,'squat',1],plank:[6,300,6,60,'second plank',6],steps:[100,9900,100,3000,'step',100],run:[1,90,1,30,'minute workout',1]};
+const $=id=>document.getElementById(id),amt=$('amt');
+function show(){const k=kinds[document.querySelector('[name=a]:checked').value],n=+amt.value,g=Math.floor(n/k[5]);
+ $('did').textContent=n.toLocaleString('en-US');$('didUnit').textContent=k[4]+(k[4].includes(' ')||n===1?'':'s');
+ $('did').classList.toggle('long',n>=1000);
+ $('got').textContent=g;$('gotUnit').textContent=(g===1?'minute':'minutes')+' of scrolling';
+ amt.setAttribute('aria-valuetext',n+' '+$('didUnit').textContent+', '+g+' minutes');}
+document.querySelectorAll('[name=a]').forEach(r=>r.addEventListener('change',()=>{const k=kinds[r.value];amt.min=k[0];amt.max=k[1];amt.step=k[2];amt.value=k[3];show()}));
+amt.addEventListener('input',show);show();
+</script>
+</body></html>
