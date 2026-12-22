@@ -12,6 +12,8 @@ struct EditWorkoutView: View {
     @State private var durationSeconds: Int
     @State private var distance: Double
     @State private var selectedDate: Date
+    @State private var isSaving = false
+    @State private var saveError: String?
     
     init(workout: WorkoutSummary) {
         self.workout = workout
@@ -97,10 +99,10 @@ struct EditWorkoutView: View {
                 }
                 
                 Section {
-                    Button("Save Changes") {
+                    Button(isSaving ? "Saving…" : "Save Changes") {
                         updateWorkout()
                     }
-                    .disabled(totalDurationSeconds == 0)
+                    .disabled(totalDurationSeconds == 0 || isSaving)
                     .frame(maxWidth: .infinity)
                 }
             }
@@ -109,21 +111,39 @@ struct EditWorkoutView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
                 }
+            }
+            .interactiveDismissDisabled(isSaving)
+            .alert("Changes not saved", isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text("\(saveError ?? "") Your original workout hasn't been changed.")
             }
         }
     }
     
+    /// Waits for Apple Health to confirm before closing.
     private func updateWorkout() {
-        healthStore.deleteWorkout(workout)
-        let activityType = HKWorkoutActivityType(rawValue: workout.activityType) ?? .other
-        healthStore.logWorkout(
-            activityType: activityType,
+        isSaving = true
+        healthStore.replaceWorkout(
+            workout,
+            activityType: HKWorkoutActivityType(rawValue: workout.activityType) ?? .other,
             durationSeconds: totalDurationSeconds,
             distanceMiles: distance > 0 ? distance : nil,
             date: selectedDate
-        )
-        dismiss()
+        ) { result in
+            isSaving = false
+            switch result {
+            case .success:
+                dismiss()
+            case .failure(let error):
+                saveError = error.localizedDescription
+            }
+        }
     }
     
     private func iconForWorkoutType(_ type: UInt) -> String {

@@ -13,6 +13,9 @@ struct WorkoutSummary: Identifiable {
     var averageHeartRate: Double?  // var — loaded lazily in WorkoutDetailView
     var maxHeartRate: Double?      // var — loaded lazily in WorkoutDetailView
     let elevationGain: Double?
+    /// Apple Health only lets Texercise change workouts it saved itself, not
+    /// ones from Apple Watch or other apps.
+    var isEditable = true
     
     // Convenience: whole minutes for display
     var durationMinutes: Int { Int(durationSeconds / 60) }
@@ -32,7 +35,11 @@ struct WorkoutSummary: Identifiable {
         self.startDate = workout.startDate
         self.endDate = workout.endDate
         self.durationSeconds = workout.duration
-        self.distanceMiles = workout.totalDistance?.doubleValue(for: .mile())
+        self.distanceMiles = (workout.totalDistance
+            ?? HKQuantityType.quantityType(forIdentifier: HealthStore.distanceIdentifier(for: workout.workoutActivityType))
+                .flatMap { workout.statistics(for: $0)?.sumQuantity() })?
+            .doubleValue(for: .mile())
+        self.isEditable = workout.sourceRevision.source == HKSource.default()
         self.caloriesBurned = workout.totalEnergyBurned?.doubleValue(for: .kilocalorie())
         self.averageHeartRate = averageHeartRate
         self.maxHeartRate = maxHeartRate

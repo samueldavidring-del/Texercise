@@ -12,6 +12,8 @@ struct AddWorkoutView: View {
     @State private var distance: Double = 0.0
     @State private var distanceText = ""
     @State private var selectedDate = Date()
+    @State private var isSaving = false
+    @State private var saveError: String?
     @FocusState private var isDistanceFocused: Bool
     
     private var totalDurationSeconds: Double {
@@ -108,17 +110,10 @@ struct AddWorkoutView: View {
                 }
                 
                 Section {
-                    Button("Save Workout") {
-                        let distanceValue = distance > 0 ? distance : nil
-                        healthStore.logWorkout(
-                            activityType: activityType,
-                            durationSeconds: totalDurationSeconds,
-                            distanceMiles: distanceValue,
-                            date: selectedDate
-                        )
-                        dismiss()
+                    Button(isSaving ? "Saving…" : "Save Workout") {
+                        saveWorkout()
                     }
-                    .disabled(totalDurationSeconds == 0)
+                    .disabled(totalDurationSeconds == 0 || isSaving)
                 }
             }
             .navigationTitle("Add Workout")
@@ -126,6 +121,7 @@ struct AddWorkoutView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
+                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .keyboard) {
                     HStack {
@@ -133,6 +129,35 @@ struct AddWorkoutView: View {
                         Button("Done") { isDistanceFocused = false }
                     }
                 }
+            }
+            .interactiveDismissDisabled(isSaving)
+            .alert("Workout not saved", isPresented: Binding(
+                get: { saveError != nil },
+                set: { if !$0 { saveError = nil } }
+            )) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(saveError ?? "")
+            }
+        }
+    }
+    
+    /// Waits for Apple Health to confirm before closing, so a refused save
+    /// shows a reason instead of the workout just disappearing.
+    private func saveWorkout() {
+        isSaving = true
+        healthStore.logWorkout(
+            activityType: activityType,
+            durationSeconds: totalDurationSeconds,
+            distanceMiles: distance > 0 ? distance : nil,
+            date: selectedDate
+        ) { result in
+            isSaving = false
+            switch result {
+            case .success:
+                dismiss()
+            case .failure(let error):
+                saveError = error.localizedDescription
             }
         }
     }

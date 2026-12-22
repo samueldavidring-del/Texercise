@@ -93,7 +93,7 @@ final class HealthStore: ObservableObject {
         let heartRateType = HKObjectType.quantityType(forIdentifier: .heartRate)!
         
         let typesToRead: Set<HKObjectType>  = [stepType, distanceType, workoutType, heartRateType]
-        let typesToWrite: Set<HKSampleType> = [workoutType]
+        let typesToWrite: Set<HKSampleType> = [workoutType, distanceType]
         
         store.requestAuthorization(toShare: typesToWrite, read: typesToRead) { success, error in
             DispatchQueue.main.async {
@@ -411,63 +411,220 @@ final class HealthStore: ObservableObject {
         return recentWorkouts.filter { calendar.isDate($0.startDate, inSameDayAs: date) }
     }
     
-    func logWorkout(activityType: HKWorkoutActivityType, durationSeconds: Double, distanceMiles: Double?, date: Date) {
+    // MARK: - Saving workouts
+
+    private func appendDebugLog(_ message: String) {
+        let defaults = UserDefaults(suiteName: "group.com.samring.texercise")
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm:ss"
+        let timeStr = formatter.string(from: Date())
+        let line = "[\(timeStr)] \(message)\n"
+        var log = defaults?.string(forKey: SharedKeys.debugLog) ?? ""
+        log += line
+        if log.count > 20_000 {
+            let trimmed = String(log.suffix(15_000))
+            log = String(trimmed.drop(while: { $0 != "\n" }).dropFirst())
+        }
+        defaults?.set(log, forKey: SharedKeys.debugLog)
+    }
+
+    enum WorkoutSaveError: LocalizedError {
+        case notAuthorized
+        case workoutsDenied
+        case distanceDenied
+        case notOurs
+        case healthKit(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .notAuthorized:
+                return "Texercise isn't connected to Apple Health yet. Connect it, then try again."
+            case .workoutsDenied:
+                return "Texercise doesn't have permission to save workouts. Open the Health app, tap your profile picture, then Apps → Texercise, and turn on Workouts."
+            case .distanceDenied:
+                return "Texercise doesn't have permission to save distance. Open the Health app, tap your profile picture, then Apps → Texercise, and turn on distance. Or set the distance to 0 to save without it."
+            case .notOurs:
+                return "This workout was recorded by another app or your Apple Watch, so Texercise can't change it."
+            case .healthKit(let message):
+                return "Apple Health couldn't save this workout: \(message)"
+            }
+        }
+    }
+
+    /// The Apple Health distance type that matches an activity.
+    static func distanceIdentifier(for activity: HKWorkoutActivityType) -> HKQuantityTypeIdentifier {
+        switch activity {
+        case .cycling:  return .distanceCycling
+        case .swimming: return .distanceSwimming
+        default:        return .distanceWalkingRunning
+        }
+    }
+
+    /// Saves a workout to Apple Health. `completion` runs on the main thread
+    /// once Health has confirmed the save or refused it.
+    func logWorkout(
+        activityType: HKWorkoutActivityType,
+        durationSeconds: Double,
+        distanceMiles: Double?,
+        date: Date,
+        completion: @escaping (Result<HKWorkout, WorkoutSaveError>) -> Void
+    ) {
+        func finish(_ result: Result<HKWorkout, WorkoutSaveError>) {
+            DispatchQueue.main.async {
+                switch result {
+                case .success:
+                    self.appendDebugLog("WORKOUT saved type=\(activityType.rawValue) dur=\(Int(durationSeconds))s dist=\(distanceMiles ?? 0)")
+                    self.loadRecentWorkouts()
+                    self.loadAllWorkouts()
+                case .failure(let error):
+                    self.appendDebugLog("WORKOUT save FAILED: \(error.localizedDescription)")
+                }
+                completion(result)
+            }
+        }
+
         guard isAuthorized else {
-            print("⚠️ Cannot log workout - not authorized")
+            finish(.failure(.notAuthorized))
             return
         }
-        
-        let startDate = date
-        let endDate   = date.addingTimeInterval(durationSeconds)
-        let builder   = HKWorkoutBuilder(healthStore: store, configuration: HKWorkoutConfiguration(), device: .local())
-        
-        builder.beginCollection(withStart: startDate) { success, error in
+
+        var distanceSampleType: HKQuantityType?
+        if let miles = distanceMiles, miles > 0 {
+            distanceSampleType = HKQuantityType.quantityType(forIdentifier: Self.distanceIdentifier(for: activityType))
+        }
+
+        var typesToWrite: Set<HKSampleType> = [HKObjectType.workoutType()]
+        if let distanceSampleType { typesToWrite.insert(distanceSampleType) }
+
+        // Only shows a prompt for permissions that haven't been asked for yet.
+        store.requestAuthorization(toShare: typesToWrite, read: []) { _, error in
             if let error = error {
-                print("❌ Error beginning workout collection: \(error.localizedDescription)")
+                finish(.failure(.healthKit(error.localizedDescription)))
                 return
             }
-            
-            var samples: [HKSample] = []
-            
-            if let miles = distanceMiles, miles > 0 {
-                let distanceType = HKQuantityType.quantityType(forIdentifier: .distanceWalkingRunning)!
-                let distanceQuantity = HKQuantity(unit: .mile(), doubleValue: miles)
-                let distanceSample = HKQuantitySample(
-                    type: distanceType,
-                    quantity: distanceQuantity,
+            // authorizationStatus(for:) reports write access, which is what saving needs.
+            guard self.store.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else {
+                finish(.failure(.workoutsDenied))
+                return
+            }
+            if let distanceSampleType,
+               self.store.authorizationStatus(for: distanceSampleType) != .sharingAuthorized {
+                finish(.failure(.distanceDenied))
+                return
+            }
+
+            // The default start is "now", so shift a workout that would end in
+            // the future back to end now.
+            let endDate = min(date.addingTimeInterval(durationSeconds), Date())
+            let startDate = endDate.addingTimeInterval(-durationSeconds)
+
+            let configuration = HKWorkoutConfiguration()
+            configuration.activityType = activityType
+            let builder = HKWorkoutBuilder(healthStore: self.store, configuration: configuration, device: .local())
+
+            func fail(_ error: Error?) {
+                builder.discardWorkout()
+                finish(.failure(.healthKit(error?.localizedDescription ?? "Unknown error")))
+            }
+
+            func endAndFinish() {
+                builder.endCollection(withEnd: endDate) { success, error in
+                    guard success else { fail(error); return }
+                    builder.finishWorkout { workout, error in
+                        guard let workout else {
+                            finish(.failure(.healthKit(error?.localizedDescription ?? "Unknown error")))
+                            return
+                        }
+                        finish(.success(workout))
+                    }
+                }
+            }
+
+            builder.beginCollection(withStart: startDate) { success, error in
+                guard success else { fail(error); return }
+                guard let distanceSampleType, let miles = distanceMiles else {
+                    endAndFinish()
+                    return
+                }
+                let sample = HKQuantitySample(
+                    type: distanceSampleType,
+                    quantity: HKQuantity(unit: .mile(), doubleValue: miles),
                     start: startDate,
                     end: endDate
                 )
-                samples.append(distanceSample)
-            }
-            
-            builder.add(samples) { success, error in
-                if let error = error {
-                    print("❌ Error adding samples: \(error.localizedDescription)")
+                builder.add([sample]) { success, error in
+                    guard success else { fail(error); return }
+                    endAndFinish()
                 }
-                builder.endCollection(withEnd: endDate) { success, error in
-                    if let error = error {
-                        print("❌ Error ending workout collection: \(error.localizedDescription)")
-                        return
-                    }
-                    builder.finishWorkout { workout, error in
-                        if let error = error {
-                            print("❌ Error finishing workout: \(error.localizedDescription)")
-                            return
-                        }
-                        if workout != nil {
-                            print("✅ Workout saved successfully")
-                            DispatchQueue.main.async {
-                                self.loadRecentWorkouts()
-                                self.loadAllWorkouts()
+            }
+        }
+    }
+
+    /// Replaces a workout with an edited copy. The original is deleted only
+    /// after Apple Health confirms the new one, so a failed save never loses it.
+    func replaceWorkout(
+        _ original: WorkoutSummary,
+        activityType: HKWorkoutActivityType,
+        durationSeconds: Double,
+        distanceMiles: Double?,
+        date: Date,
+        completion: @escaping (Result<Void, WorkoutSaveError>) -> Void
+    ) {
+        func finish(_ result: Result<Void, WorkoutSaveError>) {
+            DispatchQueue.main.async { completion(result) }
+        }
+
+        let predicate = HKQuery.predicateForObject(with: original.id)
+        let query = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: 1, sortDescriptors: nil) { _, samples, error in
+            guard let oldWorkout = samples?.first else {
+                finish(.failure(.healthKit(error?.localizedDescription ?? "The original workout wasn't found.")))
+                return
+            }
+            // Apple Health only lets an app delete workouts it saved itself.
+            guard oldWorkout.sourceRevision.source == HKSource.default() else {
+                finish(.failure(.notOurs))
+                return
+            }
+
+            DispatchQueue.main.async {
+                self.logWorkout(
+                    activityType: activityType,
+                    durationSeconds: durationSeconds,
+                    distanceMiles: distanceMiles,
+                    date: date
+                ) { result in
+                    switch result {
+                    case .failure(let error):
+                        finish(.failure(error))
+                    case .success(let newWorkout):
+                        self.store.delete(oldWorkout) { success, error in
+                            if success {
+                                DispatchQueue.main.async {
+                                    self.loadRecentWorkouts()
+                                    self.loadAllWorkouts()
+                                }
+                                finish(.success(()))
+                                return
+                            }
+                            // Keep the original and undo the copy, so the
+                            // workout isn't counted twice.
+                            let message = error?.localizedDescription ?? "Unknown error"
+                            self.appendDebugLog("WORKOUT edit: original not deleted, undoing copy: \(message)")
+                            self.store.delete(newWorkout) { _, _ in
+                                DispatchQueue.main.async {
+                                    self.loadRecentWorkouts()
+                                    self.loadAllWorkouts()
+                                }
+                                finish(.failure(.healthKit(message)))
                             }
                         }
                     }
                 }
             }
         }
+        store.execute(query)
     }
-    
+
     func deleteWorkout(_ workout: WorkoutSummary) {
         guard isAuthorized else {
             print("⚠️ Cannot delete workout - not authorized")

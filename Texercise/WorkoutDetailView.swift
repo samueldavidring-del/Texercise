@@ -277,8 +277,10 @@ struct WorkoutDetailView: View {
         .navigationTitle("Workout Details")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Edit") { showingEditSheet = true }
+            if workout.isEditable {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Edit") { showingEditSheet = true }
+                }
             }
         }
         .onAppear {

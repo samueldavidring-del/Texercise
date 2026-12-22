@@ -97,28 +97,28 @@
     <section>
         <h2>Overview</h2>
         <div class="highlight">
-            Texercise does not collect, store, or share any personal data on external servers. All data stays on your device and within Apple's secure frameworks.
+            Texercise has no servers and no accounts, and it does not send your data to the developer or to anyone else. Your data stays on your device and in Apple's own services, such as Apple Health.
         </div>
         <p>This policy explains what data Texercise accesses, how it is used, and how it is protected. We are committed to full transparency.</p>
-        <p><strong>Last updated:</strong> April 2026</p>
+        <p><strong>Last updated:</strong> December 22, 2026</p>
     </section>
 
     <section>
         <h2>Data We Access</h2>
-        <p>Texercise accesses the following data types, all of which remain on your device:</p>
+        <p>Texercise accesses the following data types, all of which are processed on your device:</p>
 
         <h2 style="font-size:1rem; margin-top:16px;">Health &amp; Fitness (via Apple HealthKit)</h2>
         <ul>
             <li><strong>Step count</strong> — used to calculate daily activity points</li>
-            <li><strong>Walking/running distance</strong> — displayed alongside step data</li>
-            <li><strong>Workouts</strong> — used to calculate workout points and display history</li>
+            <li><strong>Distance</strong> — displayed alongside your steps and workouts</li>
+            <li><strong>Workouts</strong> — used to calculate workout points and display history. Workouts you add or edit in Texercise, including their distance, are saved to Apple Health</li>
             <li><strong>Heart rate</strong> — displayed in workout detail views (read-only)</li>
         </ul>
 
         <h2 style="font-size:1rem; margin-top:16px;">Screen Time (via Apple Family Controls &amp; DeviceActivity)</h2>
         <ul>
-            <li><strong>Selected apps and categories</strong> — chosen by you to track and optionally restrict</li>
-            <li><strong>Screen time duration</strong> — used to deduct points and temporarily block selected apps when daily limits are reached</li>
+            <li><strong>Selected apps, categories, and websites</strong> — chosen by you to track and restrict. Texercise only tracks what you choose. It does not see your browsing history or what you do inside an app or website</li>
+            <li><strong>Screen time duration</strong> — time spent in what you selected, used to deduct points, show your trends, and temporarily block your selections when your points run out or you reach your daily limit</li>
         </ul>
 
         <h2 style="font-size:1rem; margin-top:16px;">Camera</h2>
@@ -129,7 +129,7 @@
 
         <h2 style="font-size:1rem; margin-top:16px;">Notifications</h2>
         <ul>
-            <li>Used to send goal reminders, screen time warnings, and blocking alerts</li>
+            <li>Used to send goal reminders, screen time warnings, blocking alerts, and coaching messages about your screen time trends</li>
             <li>Notification permission is optional and can be revoked at any time in iOS Settings</li>
         </ul>
     </section>
@@ -139,9 +139,9 @@
         <p>All data accessed by Texercise is used exclusively to provide the app's core functionality:</p>
         <ul>
             <li>Calculating your daily points balance</li>
-            <li>Displaying activity history and charts</li>
-            <li>Blocking or restricting selected apps when your points run out</li>
-            <li>Detecting exercise repetitions via the front camera</li>
+            <li>Displaying activity history, charts, and screen time trends</li>
+            <li>Blocking or restricting selected apps and websites when your points run out or you reach your daily limit</li>
+            <li>Detecting exercise repetitions via the camera</li>
             <li>Sending timely notifications about your progress</li>
         </ul>
         <p>Data is never used for advertising, analytics, or any purpose beyond the above.</p>
@@ -153,16 +153,22 @@
         <ul>
             <li><strong>Apple HealthKit</strong> — health and fitness data</li>
             <li><strong>Core Data</strong> — exercise logs and screen time entries</li>
-            <li><strong>UserDefaults / Keychain</strong> — app settings and install date</li>
+            <li><strong>UserDefaults / Keychain</strong> — app settings, coaching messages, a diagnostic log, and install date</li>
             <li><strong>App Groups</strong> — shared data between the main app and its extensions (remains on-device)</li>
         </ul>
-        <p>No data is transmitted to any external server or third party.</p>
+        <p>Texercise does not transmit this data to any external server or third party. If you use iCloud Backup or iCloud for Apple Health, Apple may store copies under your own Apple account and Apple's privacy policy.</p>
+    </section>
+
+    <section>
+        <h2>Diagnostic Log &amp; Beta Testing</h2>
+        <p>Texercise keeps a short log on your device to help diagnose problems. It can include times, points, screen time minutes, and exercise counts. It is never sent automatically. The developer sees it only if you tap <strong>Copy Debug Log</strong> in Settings and choose to send it.</p>
+        <p>If you test Texercise through TestFlight, Apple shares crash reports, usage information such as session counts, and any feedback you submit with the developer, as described in Apple's TestFlight terms.</p>
     </section>
 
     <section>
         <h2>Data We Do NOT Collect</h2>
         <div class="highlight">
-            Texercise does not collect your name, email address, location, contacts, or any personally identifiable information. There are no accounts, no sign-ins, and no cloud sync.
+            Texercise does not collect your name, email address, location, contacts, or any personally identifiable information. There are no accounts and no sign-ins.
         </div>
         <p>We do not use any third-party analytics, advertising SDKs, or tracking tools.</p>
     </section>
@@ -180,7 +186,7 @@
             <li><strong>Camera access</strong> — revoke at any time in iOS Settings → Privacy → Camera</li>
             <li><strong>Screen Time / Family Controls</strong> — managed in iOS Settings → Screen Time</li>
             <li><strong>Notifications</strong> — revoke at any time in iOS Settings → Notifications → Texercise</li>
-            <li><strong>All app data</strong> — deleted by uninstalling Texercise from your device</li>
+            <li><strong>All app data</strong> — deleted by uninstalling Texercise from your device, except the install date, which iOS may keep in the Keychain, and workouts saved to Apple Health, which you can delete in the Health app</li>
         </ul>
     </section>
 

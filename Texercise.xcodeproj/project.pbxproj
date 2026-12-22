@@ -31,7 +31,6 @@
 		B71F2C1F2F741A15009DBAB5 /* SharedKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71F2BF62F73F7D3009DBAB5 /* SharedKeys.swift */; };
 		B71F2C212F74757D009DBAB5 /* SplashScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71F2C202F74757D009DBAB5 /* SplashScreenView.swift */; };
 		B71F2C222F74757D009DBAB5 /* SplashScreenView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71F2C202F74757D009DBAB5 /* SplashScreenView.swift */; };
-		B71F2C242F757AB0009DBAB5 /* ScreentimeDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B71F2C232F757AB0009DBAB5 /* ScreentimeDetailView.swift */; };
 		B739344630A3AD2000D1F582 /* MaxDailyLimitSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B739344530A3AD2000D1F582 /* MaxDailyLimitSection.swift */; };
 		B740DBAF2ED607D00036C9D6 /* TexerciseApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B740DBAE2ED607D00036C9D6 /* TexerciseApp.swift */; };
 		B740DBB32ED607D30036C9D6 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B740DBB22ED607D30036C9D6 /* Assets.xcassets */; };
@@ -189,7 +188,6 @@
 		B71F2C172F74187A009DBAB5 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B71F2C182F74187A009DBAB5 /* TexerciseShieldAction.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TexerciseShieldAction.entitlements; sourceTree = "<group>"; };
 		B71F2C202F74757D009DBAB5 /* SplashScreenView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplashScreenView.swift; sourceTree = "<group>"; };
-		B71F2C232F757AB0009DBAB5 /* ScreentimeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreentimeDetailView.swift; sourceTree = "<group>"; };
 		B739344530A3AD2000D1F582 /* MaxDailyLimitSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MaxDailyLimitSection.swift; sourceTree = "<group>"; };
 		B740DBAB2ED607D00036C9D6 /* Texercise.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Texercise.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B740DBAE2ED607D00036C9D6 /* TexerciseApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TexerciseApp.swift; sourceTree = "<group>"; };
@@ -454,7 +452,6 @@
 				B7F5E6162F5223A300BF9FFC /* SceneDelegate.swift */,
 				B7C838B62F3E5CBA006ACCE1 /* ScreenTimeCategoryStore.swift */,
 				B78DBD982FD0AF9200DD4CB2 /* ScreenTimeConsumer.swift */,
-				B71F2C232F757AB0009DBAB5 /* ScreentimeDetailView.swift */,
 				B774E3032F0DB27F0095EC19 /* ScreenTimeGuideView.swift */,
 				B7C838B82F3E5CCF006ACCE1 /* ScreenTimePickerView.swift */,
 				B740DBDD2ED613C00036C9D6 /* ScreenTimeLogView.swift */,
@@ -794,7 +791,6 @@
 				B774E3222F12D8D60095EC19 /* EditWorkoutView.swift in Sources */,
 				B755C9D62EDFD7E30045EB04 /* DayDetailView.swift in Sources */,
 				B774E30A2F0EBEB10095EC19 /* StravaConnectionView.swift in Sources */,
-				B71F2C242F757AB0009DBAB5 /* ScreentimeDetailView.swift in Sources */,
 				B774E2FA2F0328FA0095EC19 /* PoseCameraRepCounterView.swift in Sources */,
 				B7C838AD2F23CB4B006ACCE1 /* Achievement.swift in Sources */,
 				B774E3302F1557C30095EC19 /* PlankDetector.swift in Sources */,
@@ -1256,9 +1252,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Texercise/Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Texercise uses the camera to capture photos of your exercises.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "This app reads your step count and walking/running distance so it can show your daily activity.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Texercise needs permission to save your Strava workouts to Apple Health so they count toward your daily points.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Texercise uses the camera to count your exercise reps live. Video is never recorded or saved.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Texercise reads your steps, distance, workouts and heart rate to award points and show your activity history.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Texercise saves the workouts you add or edit, including distance, to Apple Health.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Texercise uses your photo library to select exercise photos when the camera isn’t available.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1292,9 +1288,9 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Texercise/Info.plist;
-				INFOPLIST_KEY_NSCameraUsageDescription = "Texercise uses the camera to capture photos of your exercises.";
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "This app reads your step count and walking/running distance so it can show your daily activity.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Texercise needs permission to save your Strava workouts to Apple Health so they count toward your daily points.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Texercise uses the camera to count your exercise reps live. Video is never recorded or saved.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Texercise reads your steps, distance, workouts and heart rate to award points and show your activity history.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Texercise saves the workouts you add or edit, including distance, to Apple Health.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Texercise uses your photo library to select exercise photos when the camera isn’t available.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
