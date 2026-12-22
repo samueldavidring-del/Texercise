@@ -6,6 +6,7 @@ struct WorkoutDetailView: View {
     
     @EnvironmentObject var healthStore: HealthStore
     @Environment(\.dismiss) private var dismiss
+    @State private var didEdit = false
     @State private var showingDeleteConfirm = false
     @State private var isDeleting = false
     @State private var deleteError: String?
@@ -325,8 +326,10 @@ struct WorkoutDetailView: View {
                 loadHeartRate()
             }
         }
-        .sheet(isPresented: $showingEditSheet) {
-            EditWorkoutView(workout: workout)
+        // An edit saves a new workout in place of this one, so go back to the
+        // list instead of staying on the old copy.
+        .sheet(isPresented: $showingEditSheet, onDismiss: { if didEdit { dismiss() } }) {
+            EditWorkoutView(workout: workout) { didEdit = true }
                 .environmentObject(healthStore)
         }
     }

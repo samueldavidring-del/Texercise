@@ -6,6 +6,8 @@ struct EditWorkoutView: View {
     @EnvironmentObject var healthStore: HealthStore
     
     let workout: WorkoutSummary
+    /// Called after Apple Health confirms the edit.
+    var onSaved: () -> Void = { }
     
     @State private var durationHours: Int
     @State private var durationMinutes: Int
@@ -15,8 +17,9 @@ struct EditWorkoutView: View {
     @State private var isSaving = false
     @State private var saveError: String?
     
-    init(workout: WorkoutSummary) {
+    init(workout: WorkoutSummary, onSaved: @escaping () -> Void = { }) {
         self.workout = workout
+        self.onSaved = onSaved
         let totalSecs = Int(workout.durationSeconds)
         _durationHours   = State(initialValue: totalSecs / 3600)
         _durationMinutes = State(initialValue: (totalSecs % 3600) / 60)
@@ -139,6 +142,7 @@ struct EditWorkoutView: View {
             isSaving = false
             switch result {
             case .success:
+                onSaved()
                 dismiss()
             case .failure(let error):
                 saveError = error.localizedDescription
