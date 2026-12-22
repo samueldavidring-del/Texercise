@@ -5,6 +5,10 @@ struct WorkoutDetailView: View {
     let workout: WorkoutSummary
     
     @EnvironmentObject var healthStore: HealthStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var showingDeleteConfirm = false
+    @State private var isDeleting = false
+    @State private var deleteError: String?
     @State private var useKilometers = false
     @State private var showingEditSheet = false
     @State private var loadedAvgHR: Double? = nil
@@ -273,6 +277,38 @@ struct WorkoutDetailView: View {
                     }
                 }
             }
+
+            // Delete (only workouts Texercise saved — Apple Health won't let
+            // it remove ones from Apple Watch or other apps)
+            Section {
+                if workout.isEditable {
+                    Button(role: .destructive) {
+                        showingDeleteConfirm = true
+                    } label: {
+                        Text(isDeleting ? "Deleting…" : "Delete Workout")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .disabled(isDeleting)
+                } else {
+                    Text("This workout came from your Apple Watch or another app. To delete it, use the Health app.")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
+                }
+            }
+        }
+        .confirmationDialog("Delete this workout?", isPresented: $showingDeleteConfirm, titleVisibility: .visible) {
+            Button("Delete Workout", role: .destructive) { deleteWorkout() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("It's removed from Apple Health too, and you'll lose the points it earned.")
+        }
+        .alert("Workout not deleted", isPresented: Binding(
+            get: { deleteError != nil },
+            set: { if !$0 { deleteError = nil } }
+        )) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(deleteError ?? "")
         }
         .navigationTitle("Workout Details")
         .navigationBarTitleDisplayMode(.inline)
@@ -292,6 +328,19 @@ struct WorkoutDetailView: View {
         .sheet(isPresented: $showingEditSheet) {
             EditWorkoutView(workout: workout)
                 .environmentObject(healthStore)
+        }
+    }
+    
+    private func deleteWorkout() {
+        isDeleting = true
+        healthStore.deleteWorkout(workout) { result in
+            isDeleting = false
+            switch result {
+            case .success:
+                dismiss()
+            case .failure(let error):
+                deleteError = error.localizedDescription
+            }
         }
     }
     

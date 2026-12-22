@@ -434,6 +434,7 @@ final class HealthStore: ObservableObject {
         case distanceDenied
         case notOurs
         case healthKit(String)
+        case deleteFailed(String)
 
         var errorDescription: String? {
             switch self {
@@ -447,6 +448,8 @@ final class HealthStore: ObservableObject {
                 return "This workout was recorded by another app or your Apple Watch, so Texercise can't change it."
             case .healthKit(let message):
                 return "Apple Health couldn't save this workout: \(message)"
+            case .deleteFailed(let message):
+                return "Apple Health couldn't delete this workout: \(message)"
             }
         }
     }
@@ -625,33 +628,46 @@ final class HealthStore: ObservableObject {
         store.execute(query)
     }
 
-    func deleteWorkout(_ workout: WorkoutSummary) {
+    /// Deletes a workout from Apple Health. `completion` runs on the main
+    /// thread. Health only lets Texercise delete workouts it saved itself.
+    func deleteWorkout(
+        _ workout: WorkoutSummary,
+        completion: ((Result<Void, WorkoutSaveError>) -> Void)? = nil
+    ) {
+        func finish(_ result: Result<Void, WorkoutSaveError>) {
+            DispatchQueue.main.async {
+                switch result {
+                case .success:
+                    self.appendDebugLog("WORKOUT deleted")
+                    self.loadRecentWorkouts()
+                    self.loadAllWorkouts()
+                case .failure(let error):
+                    self.appendDebugLog("WORKOUT delete FAILED: \(error.localizedDescription)")
+                }
+                completion?(result)
+            }
+        }
+
         guard isAuthorized else {
-            print("⚠️ Cannot delete workout - not authorized")
+            finish(.failure(.notAuthorized))
             return
         }
-        
+
         let predicate = HKQuery.predicateForObject(with: workout.id)
         let query = HKSampleQuery(sampleType: HKObjectType.workoutType(), predicate: predicate, limit: 1, sortDescriptors: nil) { _, samples, error in
-            if let error = error {
-                print("❌ Error finding workout to delete: \(error.localizedDescription)")
+            guard let workoutToDelete = samples?.first else {
+                finish(.failure(.deleteFailed(error?.localizedDescription ?? "The workout wasn't found.")))
                 return
             }
-            guard let workoutToDelete = samples?.first else {
-                print("⚠️ Workout not found")
+            guard workoutToDelete.sourceRevision.source == HKSource.default() else {
+                finish(.failure(.notOurs))
                 return
             }
             self.store.delete(workoutToDelete) { success, error in
-                if let error = error {
-                    print("❌ Error deleting workout: \(error.localizedDescription)")
-                    return
-                }
                 if success {
-                    print("✅ Workout deleted successfully")
-                    DispatchQueue.main.async {
-                        self.loadRecentWorkouts()
-                        self.loadAllWorkouts()
-                    }
+                    finish(.success(()))
+                } else {
+                    finish(.failure(.deleteFailed(error?.localizedDescription ?? "Unknown error")))
                 }
             }
         }

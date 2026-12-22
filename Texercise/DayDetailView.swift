@@ -129,6 +129,7 @@ struct DayDetailView: View {
                                     .foregroundColor(.green)
                             }
                         }
+                        .deleteDisabled(!workout.isEditable)
                     }
                     .onDelete { indexSet in
                         for index in indexSet {
